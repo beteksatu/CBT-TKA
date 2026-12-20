@@ -1,0 +1,82 @@
+# Sistem CBT • TKA (Supabase + GitHub + Vercel)
+
+Aplikasi ujian berbasis komputer untuk sekolah — peran **Admin**, **Guru Kelas 1–6**, **Siswa**; 6 tipe soal; penilaian otomatis di server.
+
+## Struktur proyek
+```
+cbt-tka/
+├─ public/                 ← frontend statis (HTML + JS modul)
+│  ├─ index.html
+│  └─ js/ core.js · staff.js · staff2.js · student.js · main.js   (config.js dibuat otomatis saat build)
+├─ api/admin-users.js      ← backend (Vercel Serverless): buat akun, GANTI PASSWORD, hapus, impor massal
+├─ supabase/schema.sql     ← tabel, keamanan RLS, fungsi penilaian otomatis
+├─ scripts/                ← build-config.mjs, seed-admin.mjs
+├─ vercel.json · package.json · .env.example · .gitignore
+```
+
+## Fitur yang diperbaiki / ditambah
+| Permintaan | Hasil |
+|---|---|
+| Hapus akses demo cepat & teks "mendukung 3 peran" | Halaman login bersih, tanpa akun demo |
+| Admin ganti password siswa | Menu **Siswa** → tombol **Sandi** (admin: semua; guru: siswa kelasnya). Juga untuk akun guru oleh admin |
+| Klik ruang → peserta | Menu **Ruang** → klik kartu → daftar peserta, status ujian, tambah/keluarkan peserta (admin) |
+| Jadwal ujian + waktu | Menu **Ujian** → Buat/Edit: tanggal & jam mulai/selesai, durasi, ruang, token, pilih soal |
+| Monitoring: login / mengerjakan / selesai + soal terjawab | Menu **Monitoring Live** → Lihat: status tiap peserta, progres, klik **Lihat soal** untuk nomor terjawab / belum / ragu |
+| Unduh hasil per kelas / jenis ujian | Menu **Hasil & Laporan** → filter kelas, mapel, ujian → **CSV / Excel / Cetak PDF** |
+
+---
+# LANGKAH DEPLOY
+
+## 1. Siapkan Supabase
+1. Buka https://supabase.com → **New project** (catat password database, pilih region terdekat, mis. Singapore).
+2. Menu **SQL Editor → New query** → tempel seluruh isi `supabase/schema.sql` → **Run**. Harus sukses tanpa error.
+3. **Authentication → Providers → Email**: matikan **"Confirm email"** (opsional, akun dibuat admin & sudah terkonfirmasi).
+4. **Authentication → Sign In / Providers** (atau *Settings*): matikan **"Allow new users to sign up"** — penting agar orang luar tidak bisa mendaftar sendiri.
+5. **Project Settings → API**, catat: `Project URL`, `anon public key`, dan `service_role key` (**rahasia!**).
+
+## 2. Jalankan di komputer (opsional, untuk uji coba)
+```bash
+cp .env.example .env        # isi SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, dan data admin
+npm install
+npm run seed:admin          # membuat akun admin pertama
+npm i -g vercel && npm run dev   # buka http://localhost:3000
+```
+> Perlu Node.js 20+. Domain email internal default `cbt-tka.id` (hanya identitas teknis; siswa login dengan **username**).
+
+## 3. Upload ke GitHub
+```bash
+git init && git add . && git commit -m "CBT TKA"
+git branch -M main
+git remote add origin https://github.com/USERNAME/cbt-tka.git
+git push -u origin main
+```
+Pastikan `.env` **tidak** ikut ter-commit (sudah ada di `.gitignore`).
+
+## 4. Deploy ke Vercel
+1. https://vercel.com → **Add New → Project** → import repo GitHub `cbt-tka`.
+2. Framework Preset: **Other**. Biarkan Build/Output default (sudah diatur di `vercel.json`).
+3. **Environment Variables** (centang Production, Preview, Development):
+   | Nama | Nilai |
+   |---|---|
+   | `SUPABASE_URL` | Project URL |
+   | `SUPABASE_ANON_KEY` | anon public key |
+   | `SUPABASE_SERVICE_ROLE_KEY` | service_role key (rahasia) |
+   | `EMAIL_DOMAIN` | `cbt-tka.id` (atau domain sekolah) |
+4. Klik **Deploy**. Setiap `git push` berikutnya otomatis ter-deploy.
+
+## 5. Buat admin pertama & mulai pakai
+Jalankan `npm run seed:admin` **dari komputer** (langkah 2) satu kali — admin masuk ke project Supabase yang sama. Lalu buka URL Vercel dan login.
+Urutan setup di aplikasi: **Pengaturan** → **Guru** (1 per kelas) → **Siswa** (tambah / impor CSV) → **Ruang** (tambah & atur peserta) → guru membuat **Mapel** & **Bank Soal** → **Ujian** (jadwal) → **Monitoring**.
+
+## Troubleshooting
+- *Layar "Gagal memuat aplikasi"*: `public/js/config.js` belum ada → jalankan `npm run build` / pastikan env var Vercel terisi lalu **Redeploy**.
+- *Gagal membuat akun / "email invalid"*: set `EMAIL_DOMAIN` ke domain nyata (mis. domain sekolah) di Vercel & `.env`, lalu redeploy.
+- *Siswa tidak bisa mulai ujian*: cek jadwal (mulai–selesai), status **Aktif**, token, dan peserta ruang (jika ruang berisi peserta, hanya mereka yang boleh).
+- *Error "permission denied"/data kosong*: pastikan seluruh `schema.sql` sudah dijalankan tanpa error.
+
+## Catatan keamanan
+- Kunci jawaban & token ada di tabel terpisah yang **tidak dapat dibaca siswa**; nilai dihitung oleh fungsi database (siswa tidak bisa mengubah nilai).
+- `SUPABASE_SERVICE_ROLE_KEY` hanya dipakai di `api/` (server). Jangan pernah dimasukkan ke kode frontend / GitHub.
+- Jawaban siswa tersimpan otomatis di server tiap perubahan; bila browser tertutup, siswa dapat melanjutkan dengan waktu yang tetap berjalan.
+- Waktu pengerjaan = yang lebih dulu antara **durasi** atau **waktu selesai ujian**.
+- Nilai akhir dihitung skala 0–100 = (skor otomatis + skor esai) ÷ total bobot × 100.

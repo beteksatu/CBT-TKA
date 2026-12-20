@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem CBT • TKA — Computer-Based Test</title>
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        body { background-color: #EEF2F7; font-family: 'Inter', system-ui, sans-serif; color: #1E293B; }
+        .sidebar-active { background: linear-gradient(90deg, #3B5BDB 0%, #4C6EF5 100%); box-shadow: 0 4px 12px rgba(59,91,219,.35); color: #fff !important; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+        .fade-in { animation: fadeIn .2s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+        @media print { .no-print { display: none !important; } body { background: #fff; } }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+
+    <div id="toast-container" class="fixed top-20 right-5 z-[120] flex flex-col gap-2 max-w-xs w-full pointer-events-none no-print"></div>
+
+    <!-- Modal umum -->
+    <div id="generic-modal" class="fixed inset-0 z-[100] hidden items-start justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto no-print">
+        <div id="modal-box" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden my-6 fade-in">
+            <div class="px-6 py-4 bg-[#1E2547] text-white flex items-center justify-between gap-3">
+                <h3 id="modal-title" class="font-bold text-base flex items-center gap-2 min-w-0"></h3>
+                <button onclick="App.closeModal()" class="w-8 h-8 shrink-0 rounded-lg hover:bg-white/10 flex items-center justify-center transition"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="modal-body" class="p-6 max-h-[78vh] overflow-y-auto"></div>
+        </div>
+    </div>
+
+    <!-- Dialog konfirmasi -->
+    <div id="confirm-modal" class="fixed inset-0 z-[110] hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden fade-in">
+            <div class="p-6 flex items-start gap-4">
+                <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-triangle-exclamation text-lg"></i></div>
+                <div>
+                    <h4 id="confirm-title" class="font-bold text-slate-900 text-base">Konfirmasi</h4>
+                    <p id="confirm-text" class="text-sm text-slate-600 mt-1 leading-relaxed"></p>
+                </div>
+            </div>
+            <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end gap-2.5">
+                <button onclick="App.closeConfirm()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50">Batal</button>
+                <button id="confirm-yes-btn" class="px-4 py-2 rounded-xl bg-[#3B5BDB] text-white text-sm font-semibold shadow-sm">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Layar memuat -->
+    <div id="view-boot" class="min-h-screen flex items-center justify-center bg-[#1E2547] text-white">
+        <div class="text-center"><i class="fa-solid fa-circle-notch fa-spin text-3xl mb-3"></i><div class="text-sm text-indigo-200">Memuat aplikasi…</div></div>
+    </div>
+
+    <!-- ===================== LOGIN ===================== -->
+    <section id="view-login" class="hidden min-h-screen flex-col justify-center items-center p-4 bg-gradient-to-br from-[#181E3A] via-[#1E2547] to-[#2C3560] relative overflow-hidden">
+        <div class="absolute -top-40 -left-40 w-[28rem] h-[28rem] bg-[#3B5BDB]/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-40 -right-40 w-[28rem] h-[28rem] bg-[#4C6EF5]/20 rounded-full blur-3xl pointer-events-none"></div>
+
+        <div class="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 bg-white rounded-3xl shadow-2xl overflow-hidden z-10 border border-white/10">
+            <div class="lg:col-span-5 bg-[#1E2547] text-white p-8 flex flex-col justify-center relative">
+                <div class="flex items-center gap-3 mb-6">
+                    <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-[#3B5BDB] to-[#4C6EF5] flex items-center justify-center shadow-lg"><i class="fa-solid fa-shield-halved text-xl"></i></div>
+                    <div class="font-extrabold text-lg tracking-tight leading-none">Sistem CBT • TKA</div>
+                </div>
+                <h1 class="text-2xl font-bold leading-snug">Platform Ujian Digital Terpadu & Modern</h1>
+                <p class="text-indigo-200/90 text-xs mt-3 leading-relaxed">Ujian berbasis komputer dengan jadwal terpusat, pemantauan langsung, dan laporan hasil yang mudah diunduh.</p>
+            </div>
+            <div class="lg:col-span-7 p-8 sm:p-10 flex flex-col justify-center">
+                <h2 class="text-2xl font-extrabold text-slate-900">Selamat Datang</h2>
+                <p class="text-sm text-slate-500 mt-1 mb-6">Masuk menggunakan akun yang diberikan sekolah.</p>
+                <form onsubmit="App.login(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Username / NIS</label>
+                        <div class="relative">
+                            <i class="fa-regular fa-user absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input type="text" id="login-username" required autocomplete="username" autocapitalize="off" placeholder="Masukkan username" class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-[#3B5BDB] focus:border-[#3B5BDB] outline-none text-sm transition">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Kata Sandi</label>
+                        <div class="relative">
+                            <i class="fa-solid fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input type="password" id="login-password" required autocomplete="current-password" placeholder="Masukkan kata sandi" class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-[#3B5BDB] focus:border-[#3B5BDB] outline-none text-sm transition">
+                        </div>
+                    </div>
+                    <button id="login-btn" type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-[#3B5BDB] to-[#4C6EF5] hover:opacity-95 text-white font-semibold text-sm shadow-lg shadow-blue-600/25 transition flex items-center justify-center gap-2">
+                        Masuk ke Sistem <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+                </form>
+                <p class="mt-6 text-xs text-slate-500">Lupa kata sandi? Hubungi guru kelas atau administrator sekolah.</p>
+            </div>
+        </div>
+        <p class="mt-6 text-xs text-indigo-200/70">Sistem CBT TKA • © 2026</p>
+    </section>
+
+    <!-- ===================== APLIKASI UTAMA ===================== -->
+    <div id="view-app" class="hidden min-h-screen flex-col">
+        <header class="sticky top-0 z-40 h-16 bg-[#1E2547] text-white shadow-md flex items-center justify-between px-4 lg:px-6 shrink-0 no-print">
+            <div class="flex items-center gap-3">
+                <button onclick="App.toggleSidebar()" class="lg:hidden w-9 h-9 rounded-lg hover:bg-white/10 flex items-center justify-center"><i class="fa-solid fa-bars text-lg"></i></button>
+                <div class="flex items-center gap-2.5 cursor-pointer" onclick="App.home()">
+                    <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-[#3B5BDB] to-[#4C6EF5] flex items-center justify-center shadow"><i class="fa-solid fa-shield-halved text-base"></i></div>
+                    <span class="font-bold text-base sm:text-lg tracking-tight whitespace-nowrap">Sistem CBT • TKA</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 sm:gap-4">
+                <div id="search-box" class="hidden md:flex items-center relative">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 text-slate-400 text-xs"></i>
+                    <input oninput="App.search(this.value)" type="text" placeholder="Cari siswa, ujian, atau ruangan..." class="w-64 lg:w-80 pl-9 pr-4 py-1.5 rounded-lg bg-white/10 border border-white/15 text-sm text-white placeholder-indigo-200/60 focus:bg-white/15 focus:outline-none focus:ring-2 focus:ring-[#4C6EF5] transition">
+                </div>
+                <div class="relative">
+                    <button onclick="App.toggleProfile()" class="flex items-center gap-2.5 py-1 pl-1 pr-2 rounded-full hover:bg-white/10 transition">
+                        <div id="nav-avatar" class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-400 to-blue-600 flex items-center justify-center font-bold text-xs shadow-inner">AD</div>
+                        <div class="hidden sm:block text-left leading-tight">
+                            <div id="nav-username" class="text-xs font-semibold text-white"></div>
+                            <div id="nav-role" class="text-[10px] text-indigo-200"></div>
+                        </div>
+                        <i class="fa-solid fa-chevron-down text-[10px] text-indigo-200 hidden sm:inline"></i>
+                    </button>
+                    <div id="profile-dropdown" class="hidden absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 text-slate-700 z-50">
+                        <div class="px-3.5 py-2 border-b border-slate-100">
+                            <div id="dd-name" class="text-xs font-bold text-slate-900"></div>
+                            <div id="dd-role" class="text-[11px] text-slate-500"></div>
+                        </div>
+                        <button onclick="App.openMyPassword()" class="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"><i class="fa-solid fa-key"></i> Ganti Kata Sandi Saya</button>
+                        <button onclick="App.logout()" class="w-full text-left px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2"><i class="fa-solid fa-right-from-bracket"></i> Keluar</button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <div class="flex-1 flex relative">
+            <div id="sidebar-overlay" onclick="App.toggleSidebar()" class="fixed inset-0 bg-slate-900/50 z-30 hidden lg:hidden"></div>
+            <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 top-16 lg:top-0 w-60 bg-[#22294B] text-indigo-100 flex flex-col justify-between p-4 z-30 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 shrink-0 no-print">
+                <div class="overflow-y-auto">
+                    <div class="px-3 text-[10px] font-bold uppercase tracking-widest text-indigo-300/60 mb-3">MENU UTAMA</div>
+                    <nav id="sidebar-menu" class="space-y-1"></nav>
+                </div>
+                <div class="pt-4 border-t border-white/10 mt-4">
+                    <button onclick="App.logout()" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-rose-300 hover:bg-rose-500/15 hover:text-rose-200 transition">
+                        <i class="fa-solid fa-right-from-bracket w-4 text-center"></i><span>Logout</span>
+                    </button>
+                </div>
+            </aside>
+            <main class="flex-1 flex flex-col min-w-0 bg-[#EEF2F7]">
+                <div id="main-content" class="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto"></div>
+                <footer class="px-6 py-4 text-center text-xs text-slate-500 border-t border-slate-200/80 no-print">Sistem CBT TKA • © 2026</footer>
+            </main>
+        </div>
+    </div>
+
+    <!-- ===================== MODE UJIAN SISWA ===================== -->
+    <div id="view-exam-runner" class="hidden min-h-screen flex-col bg-[#EEF2F7]">
+        <header class="sticky top-0 z-40 h-16 bg-[#1E2547] text-white shadow flex items-center justify-between px-4 sm:px-6">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-lg bg-[#3B5BDB] flex items-center justify-center shrink-0"><i class="fa-solid fa-file-pen"></i></div>
+                <div class="min-w-0">
+                    <div id="runner-title" class="font-bold text-sm sm:text-base truncate"></div>
+                    <div id="runner-subtitle" class="text-[11px] text-indigo-200 truncate"></div>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+                <span id="runner-save" class="hidden sm:inline text-[11px] text-indigo-200"></span>
+                <div class="px-3.5 py-1.5 rounded-lg bg-white/10 border border-white/20 font-mono font-bold text-sm sm:text-base flex items-center gap-2">
+                    <i class="fa-regular fa-clock text-amber-300"></i><span id="runner-timer">00:00</span>
+                </div>
+            </div>
+        </header>
+        <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-8 xl:col-span-9">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span id="runner-q-num" class="px-3 py-1 rounded-lg bg-[#3B5BDB] text-white text-xs font-bold"></span>
+                            <span id="runner-q-type" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold"></span>
+                            <span id="runner-q-weight" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 text-xs font-semibold"></span>
+                        </div>
+                        <label class="inline-flex items-center gap-2 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg cursor-pointer select-none">
+                            <input type="checkbox" id="runner-doubt" onchange="App.toggleDoubt()" class="accent-amber-500"> Ragu-ragu
+                        </label>
+                    </div>
+                    <div class="p-6 sm:p-8">
+                        <div id="runner-q-text" class="text-base sm:text-lg font-medium text-slate-800 leading-relaxed mb-6 whitespace-pre-line"></div>
+                        <div id="runner-q-input" class="space-y-3"></div>
+                    </div>
+                    <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+                        <button id="runner-prev" onclick="App.runnerNav(-1)" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 disabled:opacity-40"><i class="fa-solid fa-chevron-left mr-1"></i> Sebelumnya</button>
+                        <button id="runner-next" onclick="App.runnerNav(1)" class="px-5 py-2 rounded-xl bg-[#3B5BDB] hover:bg-[#364FC7] text-white text-sm font-semibold shadow-sm">Selanjutnya <i class="fa-solid fa-chevron-right ml-1"></i></button>
+                    </div>
+                </div>
+            </div>
+            <aside class="lg:col-span-4 xl:col-span-3">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 lg:sticky lg:top-20">
+                    <h4 class="font-bold text-slate-800 text-sm mb-3">Navigasi Nomor Soal</h4>
+                    <div id="runner-grid" class="grid grid-cols-5 gap-2 mb-4"></div>
+                    <div class="flex flex-wrap gap-3 text-[11px] text-slate-500 pb-4 mb-4 border-b border-slate-100">
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-[#3B5BDB] inline-block"></span>Dijawab</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-amber-400 inline-block"></span>Ragu</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-slate-200 inline-block"></span>Kosong</span>
+                    </div>
+                    <button onclick="App.confirmSubmit()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow transition"><i class="fa-solid fa-paper-plane mr-1.5"></i> Kumpulkan Ujian</button>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <script type="module" src="/js/main.js"></script>
+</body>
+</html>
