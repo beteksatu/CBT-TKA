@@ -36,7 +36,7 @@ export function liveTable(exams) {
     <table class="w-full text-left text-sm">
       <thead class="${THEAD}"><tr>
         <th class="${TH} w-12">No</th><th class="${TH}">Ujian</th><th class="${TH}">Ruangan</th><th class="${TH}">Jadwal</th>
-        <th class="${TH} text-center">Login</th><th class="${TH} text-center">Mengerjakan</th><th class="${TH} text-center">Selesai</th>
+        <th class="${TH} text-center">Login</th><th class="${TH} text-center">Mengerjakan</th><th class="${TH} text-center">Terkunci</th><th class="${TH} text-center">Selesai</th>
         <th class="${TH} w-40">Progress</th><th class="${TH}">Status</th><th class="${TH} text-right">Aksi</th></tr></thead>
       <tbody class="divide-y divide-slate-100">
       ${exams.map((e, i) => {
@@ -48,13 +48,21 @@ export function liveTable(exams) {
           <td class="px-5 py-3.5 text-xs text-slate-600">${esc(scheduleText(e))}</td>
           <td class="px-5 py-3.5 text-center font-mono text-xs font-semibold text-blue-700">${c.Login}</td>
           <td class="px-5 py-3.5 text-center font-mono text-xs font-semibold text-amber-700">${c.Mengerjakan}</td>
+          <td class="px-5 py-3.5 text-center">${c.Terkunci ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold animate-pulse">${c.Terkunci}</span>` : '<span class="text-slate-300 text-xs">0</span>'}</td>
           <td class="px-5 py-3.5 text-center font-mono text-xs font-semibold text-emerald-700">${c.Selesai}/${c.total}</td>
           <td class="px-5 py-3.5"><div class="flex items-center gap-2"><div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden"><div class="h-full bg-[#3B5BDB] rounded-full" style="width:${c.pct}%"></div></div><span class="text-xs font-bold text-[#3B5BDB] w-9 text-right">${c.pct}%</span></div></td>
           <td class="px-5 py-3.5">${badge(st, STATE_CLS[st])}</td>
           <td class="px-5 py-3.5 text-right"><button onclick="App.openMonitor('${e.id}')" class="px-3.5 py-1.5 rounded-lg bg-[#1E2547] hover:bg-[#3B5BDB] text-white text-xs font-semibold transition"><i class="fa-solid fa-eye mr-1"></i>Lihat</button></td>
         </tr>`;
-      }).join('') || `<tr><td colspan="10" class="px-5 py-8 text-center text-slate-400">Tidak ada data ujian.</td></tr>`}
+      }).join('') || `<tr><td colspan="11" class="px-5 py-8 text-center text-slate-400">Tidak ada data ujian.</td></tr>`}
       </tbody></table>`);
+}
+export function lockBanner(exams) {
+  const rows = exams.map((e) => [e, examStats(e).Terkunci]).filter(([, n]) => n > 0);
+  if (!rows.length) return '';
+  return `<div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900">
+    <div class="font-bold text-sm"><i class="fa-solid fa-lock mr-1.5"></i>${rows.reduce((t, [, n]) => t + n, 0)} siswa terkunci karena pelanggaran — menunggu persetujuan guru</div>
+    <div class="mt-2 flex flex-wrap gap-2">${rows.map(([e, n]) => `<button onclick="App.openMonitor('${e.id}')" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">${esc(e.title)} (${n}) — Tinjau</button>`).join('')}</div></div>`;
 }
 const statCard = (icon, color, label, value, note) => `
   <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
@@ -70,6 +78,7 @@ P.dashboard = () => {
   return `<div class="fade-in space-y-6">
     <div><h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">${adm ? 'Dashboard Admin' : `Dashboard Guru Kelas ${k}`}</h1>
     <p class="text-xs sm:text-sm text-slate-500 mt-1">${esc(S.settings.school_name || '')} • TA ${esc(S.settings.academic_year || '')} • Data diperbarui otomatis</p></div>
+    ${lockBanner(exams)}
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
       ${statCard('fa-users', 'bg-blue-100 text-[#3B5BDB]', `Total Siswa ${adm ? '' : 'Kls ' + k}`, siswa.length, `<span class="text-emerald-600">${online} sedang online</span>`)}
       ${statCard('fa-chalkboard-user', 'bg-teal-100 text-teal-600', adm ? 'Total Guru' : 'Mata Pelajaran', adm ? S.guru.length : S.subjects.filter((s) => s.kelas === k).length, adm ? 'Kelas 1 – 6' : `Kelas ${k}`)}

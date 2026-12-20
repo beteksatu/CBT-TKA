@@ -80,3 +80,20 @@ Urutan setup di aplikasi: **Pengaturan** → **Guru** (1 per kelas) → **Siswa*
 - Jawaban siswa tersimpan otomatis di server tiap perubahan; bila browser tertutup, siswa dapat melanjutkan dengan waktu yang tetap berjalan.
 - Waktu pengerjaan = yang lebih dulu antara **durasi** atau **waktu selesai ujian**.
 - Nilai akhir dihitung skala 0–100 = (skor otomatis + skor esai) ÷ total bobot × 100.
+
+
+---
+# UPDATE v2 — Foto soal, tampilan HP, mode ketat
+
+Cara memasang pada aplikasi yang sudah berjalan:
+1. **Supabase → SQL Editor → New query**: tempel seluruh isi `supabase/update_v2.sql` → **Run** (hasil harus *Success*).
+2. Timpa file proyek di komputer dengan versi baru (folder `public`, `supabase`, `README.md`).
+3. **GitHub Desktop**: isi Summary `Update v2` → **Commit to main** → **Push origin**.
+4. Vercel otomatis men-deploy (1–2 menit). Buka aplikasi lalu tekan Ctrl + F5.
+
+Fitur baru:
+- **Foto soal**: Bank Soal → Buat Soal → pilih foto (otomatis dikecilkan). Soal lama bisa ditambah/diganti foto lewat tombol **+ Foto**. Foto tampil di layar siswa dan dapat di-zoom.
+- **Responsif HP**: tabel otomatis menjadi kartu, formulir/modal layar penuh di HP, tombol navigasi soal menempel di bawah layar.
+- **Mode ketat** (opsi pada form Ujian, aktif secara bawaan): selama ujian, berpindah tab/aplikasi, keluar layar penuh, atau menutup/memuat ulang halaman = pelanggaran → ujian **terkunci**, waktu pengerjaan berhenti. Guru membuka **Monitoring Live** → pilih **Setujui lanjut** (token baru sekali pakai untuk siswa) atau **Suruh ulang** (pengerjaan dihapus, siswa mulai dari awal).
+
+Catatan: web tidak dapat memblokir tab lain secara fisik; sistem mendeteksi lalu mengunci. Foto soal disimpan pada bucket publik dengan nama acak (tidak bisa ditebak) — jangan gunakan untuk materi yang harus benar-benar rahasia.

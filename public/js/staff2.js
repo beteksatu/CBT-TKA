@@ -4,9 +4,9 @@
 import {
   sb, S, App, $, esc, toast, openModal, closeModal, confirmBox, guard, must, parseCSV, download, toCSV, slug,
   badge, kelasOptions, examState, examStats, participantsOf, studentStatus, attemptOf, reload, reloadLive, renderContent,
-  INP, BTN, BTN2, BTN3, STATE_CLS, STU_CLS, QTYPES, scheduleText, fmtDT, toInputDT, fromInputDT, isAnswered,
+  INP, BTN, BTN2, BTN3, STATE_CLS, STU_CLS, QTYPES, scheduleText, fmtDT, toInputDT, fromInputDT, isAnswered, imgUrl, compressImage,
 } from './core.js';
-import { isAdmin, myKelas, mapelName, roomName, visibleExams, pageHead, tableWrap, liveTable } from './staff.js';
+import { isAdmin, myKelas, mapelName, roomName, visibleExams, pageHead, tableWrap, liveTable, lockBanner } from './staff.js';
 
 const P = App.pages;
 const match = (...v) => !S.search || v.some((x) => String(x ?? '').toLowerCase().includes(S.search));
@@ -36,9 +36,11 @@ P.bank_soal = () => {
             <span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 text-xs font-semibold">Bobot ${q.weight}</span>
             <span class="text-xs text-slate-400">Kelas ${q.kelas} • ${esc(mapelName(q.mapel_id))}</span></div>
           <p class="text-sm font-semibold text-slate-800 whitespace-pre-line">${esc(q.text)}</p>
+          ${q.image_path ? `<img src="${esc(imgUrl(q.image_path))}" loading="lazy" alt="Foto soal" onclick="App.zoomImg(this.src)" class="mt-2 max-h-40 max-w-full rounded-lg border cursor-zoom-in">` : ''}
           ${['PG', 'PGK'].includes(q.type) ? `<ul class="text-xs text-slate-600 mt-1.5 grid sm:grid-cols-2 gap-x-4">${q.options.map((o, j) => `<li><b>${LET[j]}.</b> ${esc(o)}</li>`).join('')}</ul>` : ''}
           <p class="text-xs text-emerald-700 mt-1.5 font-medium">Kunci: ${esc(key)}</p></div>
-        <button onclick="App.deleteSoal('${q.id}')" class="self-start px-3 py-1.5 rounded-lg bg-rose-50 text-rose-600 text-xs font-semibold hover:bg-rose-100"><i class="fa-solid fa-trash"></i></button></div>`;
+        <div class="self-start flex gap-2"><button title="${q.image_path ? 'Ganti / hapus foto' : 'Tambah foto'}" onclick="App.openSoalFoto('${q.id}')" class="px-3 py-1.5 rounded-lg ${q.image_path ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-700'} text-xs font-semibold hover:opacity-80"><i class="fa-solid fa-image mr-1"></i>${q.image_path ? 'Foto' : '+ Foto'}</button>
+        <button onclick="App.deleteSoal('${q.id}')" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-600 text-xs font-semibold hover:bg-rose-100"><i class="fa-solid fa-trash"></i></button></div></div>`;
     }).join('') || '<div class="bg-white p-10 rounded-2xl border text-center text-slate-400 text-sm">Belum ada soal.</div>'}</div></div>`;
 };
 window.S_ = S;
@@ -53,6 +55,9 @@ App.openSoal = () => {
         <div><label class="text-xs font-semibold">Mapel</label><select id="f-q-mapel" class="${INP}"></select></div>
         <div><label class="text-xs font-semibold">Bobot</label><input type="number" id="f-q-weight" value="10" min="1" required class="${INP}"></div></div>
       <div><label class="text-xs font-semibold">Teks Pertanyaan</label><textarea id="f-q-text" rows="3" required class="${INP}"></textarea></div>
+      <div><label class="text-xs font-semibold">Foto Soal (opsional, JPG/PNG/WebP — otomatis dikecilkan)</label>
+        <input type="file" id="f-q-img" accept="image/*" onchange="App.previewImg(this,'f-q-prev')" class="${INP} !py-1.5 file:mr-3 file:px-3 file:py-1 file:rounded-lg file:border-0 file:bg-slate-100 file:text-xs file:font-semibold">
+        <div id="f-q-prev" class="mt-2"></div></div>
       <div id="soal-fields"></div>
       <div class="flex justify-end"><button class="${BTN}">Simpan Soal</button></div></form>`);
   App.soalMapel(); App.soalFields();
@@ -103,13 +108,55 @@ App.saveSoal = (e) => {
     } else if (type === 'BS') { options = ['Benar', 'Salah']; key = $('f-q-key').value; }
     else if (type === 'MJ') { const m = buildMJ($('f-q-pairs').value.split('\n').join('|')); options = m.options; key = m.key; }
     else if (type === 'IS') key = $('f-q-key').value.trim();
-    await insertQuestions([{ q: { kelas: Number($('f-q-kelas').value), guru_id: S.user.id, mapel_id: $('f-q-mapel').value || null, type, weight: Number($('f-q-weight').value) || 10, text: $('f-q-text').value.trim(), options }, key }]);
+    const file = $('f-q-img').files[0];
+    const image_path = file ? await uploadQImage(file) : null;
+    try {
+      await insertQuestions([{ q: { kelas: Number($('f-q-kelas').value), guru_id: S.user.id, mapel_id: $('f-q-mapel').value || null, type, weight: Number($('f-q-weight').value) || 10, text: $('f-q-text').value.trim(), options, image_path }, key }]);
+    } catch (e) { removeQImage(image_path); throw e; }
     await reload('questions'); closeModal(); renderContent();
   }, 'Soal disimpan');
 };
+async function uploadQImage(file) {
+  const blob = await compressImage(file);
+  const path = `${S.user.id}/${crypto.randomUUID()}.jpg`;
+  const { error } = await sb.storage.from('question-images').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
+  if (error) throw new Error('Gagal mengunggah foto: ' + error.message + ' (pastikan update_v2.sql sudah dijalankan)');
+  return path;
+}
+const removeQImage = (path) => { if (path) sb.storage.from('question-images').remove([path]).then(() => {}, () => {}); };
+
+App.openSoalFoto = (id) => {
+  const q = S.questions.find((x) => x.id === id);
+  openModal('Foto Soal', `<form onsubmit="App.saveSoalFoto(event,'${id}')" class="space-y-4">
+    <p class="text-xs text-slate-500 line-clamp-2">${esc(q.text)}</p>
+    ${q.image_path ? `<div><div class="text-xs font-semibold mb-1">Foto saat ini</div><img src="${esc(imgUrl(q.image_path))}" class="max-h-56 max-w-full rounded-lg border"></div>` : '<p class="text-sm text-slate-500">Soal ini belum memiliki foto.</p>'}
+    <div><label class="text-xs font-semibold">${q.image_path ? 'Ganti dengan foto baru' : 'Pilih foto'}</label>
+      <input type="file" id="f-q-img2" accept="image/*" onchange="App.previewImg(this,'f-q-prev2')" class="${INP} !py-1.5">
+      <div id="f-q-prev2" class="mt-2"></div></div>
+    <div class="flex flex-wrap justify-between gap-2">
+      ${q.image_path ? `<button type="button" onclick="App.removeSoalFoto('${id}')" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-semibold"><i class="fa-solid fa-trash mr-1"></i>Hapus foto</button>` : '<span></span>'}
+      <button class="${BTN}">Simpan Foto</button></div></form>`);
+};
+App.saveSoalFoto = (e, id) => {
+  e.preventDefault();
+  guard(async () => {
+    const file = $('f-q-img2').files[0]; if (!file) throw new Error('Pilih file foto terlebih dahulu');
+    const old = S.questions.find((x) => x.id === id).image_path;
+    const path = await uploadQImage(file);
+    must(await sb.from('questions').update({ image_path: path }).eq('id', id));
+    removeQImage(old); await reload('questions'); closeModal(); renderContent();
+  }, 'Foto disimpan');
+};
+App.removeSoalFoto = (id) => guard(async () => {
+  const old = S.questions.find((x) => x.id === id).image_path;
+  must(await sb.from('questions').update({ image_path: null }).eq('id', id));
+  removeQImage(old); await reload('questions'); closeModal(); renderContent();
+}, 'Foto dihapus');
+
 App.deleteSoal = (id) => confirmBox('Hapus Soal?', 'Soal akan dihapus dari bank soal dan dari paket ujian yang memakainya.', () =>
   guard(async () => {
-    must(await sb.from('questions').delete().eq('id', id));
+    const oldImg = S.questions.find((x) => x.id === id)?.image_path;
+    must(await sb.from('questions').delete().eq('id', id)); removeQImage(oldImg);
     // bersihkan referensi pada paket ujian
     for (const e of S.exams.filter((x) => x.question_ids.includes(id))) must(await sb.from('exams').update({ question_ids: e.question_ids.filter((x) => x !== id) }).eq('id', e.id));
     await reload('questions', 'exams'); renderContent();
@@ -168,7 +215,8 @@ P.ujian = () => {
           <span><i class="fa-solid fa-door-open mr-1 text-[#3B5BDB]"></i>${esc(e.room_id ? roomName(e.room_id) : 'Tanpa ruang')}</span>
           <span><i class="fa-solid fa-key mr-1 text-[#3B5BDB]"></i>Token: <b class="font-mono">${esc(S.secrets[e.id] || '-')}</b></span>
           <span><i class="fa-solid fa-list-check mr-1 text-[#3B5BDB]"></i>${e.question_ids.length} soal</span>
-          <span><i class="fa-solid fa-users mr-1 text-[#3B5BDB]"></i>${c.total} peserta</span></div>
+          <span><i class="fa-solid fa-users mr-1 text-[#3B5BDB]"></i>${c.total} peserta</span>
+          ${e.lock_on_violation !== false ? '<span class="px-2 py-0.5 rounded-full bg-slate-800 text-white text-[10px] font-bold">MODE KETAT</span>' : ''}</div>
         <div class="flex flex-wrap gap-2 pt-1">
           <button onclick="App.openMonitor('${e.id}')" class="${BTN2}"><i class="fa-solid fa-tower-broadcast mr-1"></i>Monitoring</button>
           <button onclick="App.openExam('${e.id}')" class="${BTN2}"><i class="fa-solid fa-pen mr-1"></i>Edit & Jadwal</button>
@@ -194,10 +242,12 @@ App.openExam = (id) => {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div><label class="text-xs font-semibold">Mulai (tanggal & jam)</label><input type="datetime-local" id="f-e-start" value="${toInputDT(e?.start_at)}" class="${INP}"></div>
           <div><label class="text-xs font-semibold">Selesai (tanggal & jam)</label><input type="datetime-local" id="f-e-end" value="${toInputDT(e?.end_at)}" class="${INP}"></div></div>
-        <div class="grid grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div><label class="text-xs font-semibold">Durasi (menit)</label><input type="number" min="1" id="f-e-dur" value="${e?.duration || 30}" required class="${INP}"></div>
           <div><label class="text-xs font-semibold">Token</label><div class="flex gap-1.5"><input id="f-e-tok" required value="${esc(S.secrets[e?.id] || genToken())}" class="${INP} font-mono uppercase"><button type="button" onclick="App.newToken()" title="Acak token" class="${BTN2} mt-1"><i class="fa-solid fa-shuffle"></i></button></div></div>
           <div><label class="text-xs font-semibold">Status</label><select id="f-e-status" class="${INP}"><option ${e?.status !== 'Nonaktif' ? 'selected' : ''}>Aktif</option><option ${e?.status === 'Nonaktif' ? 'selected' : ''}>Nonaktif</option></select></div></div>
+        <label class="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-slate-200 text-xs cursor-pointer"><input type="checkbox" id="f-e-lock" ${e?.lock_on_violation === false ? '' : 'checked'} class="mt-0.5 accent-[#3B5BDB]">
+          <span><b>Mode ketat</b> — siswa yang berpindah tab/aplikasi, keluar layar penuh, atau memuat ulang halaman akan <b>terkunci</b>. Siswa hanya bisa lanjut dengan <b>token baru dari guru</b> atau <b>mengulang</b> atas persetujuan guru. Jika dimatikan, pelanggaran hanya dicatat.</span></label>
         <p class="text-[11px] text-slate-500">Siswa hanya bisa memulai ujian di antara waktu mulai dan selesai. Kosongkan jadwal bila ujian boleh dibuka kapan saja. Waktu pengerjaan tiap siswa dibatasi durasi atau waktu selesai, mana yang lebih dulu.</p></div>
       <div><div class="flex flex-wrap items-center justify-between gap-2"><label class="text-xs font-semibold">Pilih Soal (<span id="sel-count">0</span> dipilih)</label>
         <div class="flex gap-1.5"><select id="f-e-mfilter" onchange="App.examFilter()" class="${INP} !mt-0 !w-auto !py-1 text-xs"></select>
@@ -234,7 +284,7 @@ App.saveExam = (e, id) => {
     const kelas = Number($('f-e-kelas').value);
     const order = S.questions.filter((q) => S.examSel.has(q.id)).map((q) => q.id);
     const row = { title: $('f-e-title').value.trim(), kelas, mapel_id: $('f-e-mapel').value || null, room_id: $('f-e-room').value || null,
-      duration: Number($('f-e-dur').value), start_at: start, end_at: end, status: $('f-e-status').value, question_ids: order };
+      duration: Number($('f-e-dur').value), start_at: start, end_at: end, status: $('f-e-status').value, question_ids: order, lock_on_violation: $('f-e-lock').checked };
     let eid = id;
     if (id) must(await sb.from('exams').update(row).eq('id', id));
     else eid = must(await sb.from('exams').insert({ ...row, guru_id: S.user.id }).select('id').single()).id;
@@ -254,7 +304,7 @@ P.monitoring = () => {
     ${pageHead('Monitoring Live', 'Pantau status login, pengerjaan, dan penyelesaian peserta secara real-time.', `
       <select onchange="S_.monFilter=this.value;App.rerender()" class="${INP} !mt-0 !w-auto">${['Semua', 'Berlangsung', 'Terjadwal', 'Selesai', 'Nonaktif'].map((x) => `<option ${f === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
       <span class="px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>Live</span>`)}
-    ${liveTable(list)}</div>`;
+    ${lockBanner(list)}${liveTable(list)}</div>`;
 };
 const isOnline = (iso) => iso && Date.now() - new Date(iso) < 90000;
 const ago = (iso) => { if (!iso) return '-'; const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000)); return s < 60 ? `${s} dtk lalu` : s < 3600 ? `${Math.round(s / 60)} mnt lalu` : fmtDT(iso); };
@@ -279,6 +329,18 @@ async function loadDetail() {
   S.monitor.detail = a ? must(await sb.from('exam_attempts').select('answers,doubts').eq('id', a.id).single()) : null;
 }
 App.monitorDetail = async (sid) => { S.monitor.studentId = sid; await guard(loadDetail); $('modal-body').innerHTML = renderMonitor(); };
+App.approveResume = (attId) => guard(async () => {
+  const { data, error } = await sb.rpc('approve_resume', { p_attempt: attId });
+  if (error) throw new Error(error.message);
+  await reloadLive();
+  if (S.monitor) $('modal-body').innerHTML = renderMonitor();
+  toast(`Token lanjut: ${data} — berikan kepada siswa`, 'success');
+});
+App.redoAttempt = (attId) => confirmBox('Suruh Siswa Mengulang?', 'Jawaban & waktu pengerjaan siswa ini dihapus. Siswa harus mengerjakan dari awal dengan token ujian.', () =>
+  guard(async () => {
+    must(await sb.from('exam_attempts').delete().eq('id', attId));
+    await reloadLive(); if (S.monitor) $('modal-body').innerHTML = renderMonitor();
+  }, 'Siswa diizinkan mengulang'), true);
 App.monitorBack = () => { S.monitor.studentId = null; S.monitor.detail = null; $('modal-body').innerHTML = renderMonitor(); };
 
 function fmtAns(q, v) {
@@ -297,7 +359,7 @@ function renderMonitor() {
       <button onclick="App.monitorBack()" class="${BTN2}"><i class="fa-solid fa-arrow-left mr-1.5"></i>Kembali ke daftar peserta</button>
       <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
         <div><div class="font-bold text-slate-900">${esc(s.name)}</div><div class="text-xs text-slate-500">NIS ${esc(s.nis || '-')} • Kelas ${s.kelas} • Aktif terakhir ${ago(a?.last_seen || s.last_seen)}</div></div>
-        <div class="flex items-center gap-2">${badge(studentStatus(e, s), STU_CLS[studentStatus(e, s)])}${a?.violations ? badge(`${a.violations}× keluar tab`, 'bg-rose-100 text-rose-700') : ''}</div></div>
+        <div class="flex items-center gap-2">${badge(studentStatus(e, s), STU_CLS[studentStatus(e, s)])}${a?.violations ? badge(`${a.violations} pelanggaran`, 'bg-rose-100 text-rose-700') : ''}</div></div>
       <div class="grid grid-cols-3 gap-3 text-center">
         <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-100"><div class="text-2xl font-extrabold text-emerald-700">${ans}</div><div class="text-[11px] text-emerald-800 font-semibold">Sudah dijawab</div></div>
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-2xl font-extrabold text-slate-700">${qs.length - ans}</div><div class="text-[11px] text-slate-600 font-semibold">Belum dijawab</div></div>
@@ -310,7 +372,7 @@ function renderMonitor() {
   const total = e.question_ids.length;
   return `<div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"><span>${esc(scheduleText(e))} • ${esc(e.room_id ? roomName(e.room_id) : 'Tanpa ruang')} • ${total} soal</span>${badge(examState(e), STATE_CLS[examState(e)])}</div>
-    <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">${[['Peserta', c.total, 'bg-slate-50 text-slate-700'], ['Belum Login', c['Belum Login'], 'bg-slate-100 text-slate-600'], ['Login', c.Login, 'bg-blue-50 text-blue-700'], ['Mengerjakan', c.Mengerjakan, 'bg-amber-50 text-amber-700'], ['Selesai', c.Selesai, 'bg-emerald-50 text-emerald-700']]
+    <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 sm:gap-3 text-center">${[['Peserta', c.total, 'bg-slate-50 text-slate-700'], ['Belum Login', c['Belum Login'], 'bg-slate-100 text-slate-600'], ['Login', c.Login, 'bg-blue-50 text-blue-700'], ['Mengerjakan', c.Mengerjakan, 'bg-amber-50 text-amber-700'], ['Terkunci', c.Terkunci, 'bg-rose-50 text-rose-700'], ['Selesai', c.Selesai, 'bg-emerald-50 text-emerald-700']]
       .map(([l, n, cl]) => `<div class="p-3 rounded-xl ${cl}"><div class="text-2xl font-extrabold">${n}</div><div class="text-[11px] font-semibold">${l}</div></div>`).join('')}</div>
     <div class="border rounded-xl overflow-hidden"><div class="max-h-[50vh] overflow-y-auto"><table class="w-full text-left text-sm">
       <thead class="${THEAD} sticky top-0"><tr><th class="px-4 py-2.5">Peserta</th><th class="px-4 py-2.5">Status</th><th class="px-4 py-2.5 w-44">Terjawab</th><th class="px-4 py-2.5">Aktif terakhir</th><th class="px-4 py-2.5"></th></tr></thead>
@@ -318,11 +380,15 @@ function renderMonitor() {
         const st = studentStatus(e, s), a = attemptOf(e.id, s.id), n = a?.answered || 0, pct = total ? Math.round((n / total) * 100) : 0;
         const stale = a && a.status === 'mengerjakan' && !isOnline(a.last_seen);
         return `<tr class="hover:bg-slate-50"><td class="px-4 py-2.5"><div class="font-semibold text-slate-900">${esc(s.name)}</div><div class="text-[11px] text-slate-400">NIS ${esc(s.nis || '-')}</div></td>
-          <td class="px-4 py-2.5">${badge(st, STU_CLS[st])}${stale ? ' <span class="text-[10px] text-rose-500 font-semibold">terputus</span>' : ''}${a?.violations ? ` <span class="text-[10px] text-rose-500" title="Keluar dari tab ujian">⚠${a.violations}</span>` : ''}</td>
+          <td class="px-4 py-2.5">${badge(st, STU_CLS[st])}${stale ? ' <span class="text-[10px] text-rose-500 font-semibold">terputus</span>' : ''}${a?.violations ? ` <span class="text-[10px] text-rose-500" title="Jumlah pelanggaran">⚠${a.violations}</span>` : ''}${a?.status === 'terkunci' && a.lock_reason ? `<div class="text-[11px] text-rose-600 mt-0.5 max-w-[16rem]">${esc(a.lock_reason)}</div>` : ''}</td>
           <td class="px-4 py-2.5">${a ? `<div class="flex items-center gap-2"><div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden"><div class="h-full ${a.status === 'selesai' ? 'bg-emerald-500' : 'bg-[#3B5BDB]'}" style="width:${a.status === 'selesai' ? 100 : pct}%"></div></div><span class="text-[11px] font-mono text-slate-600">${n}/${total}</span></div>` : '<span class="text-xs text-slate-300">-</span>'}</td>
           <td class="px-4 py-2.5 text-xs text-slate-500">${ago(a?.last_seen || s.last_seen)}</td>
-          <td class="px-4 py-2.5 text-right">${a ? `<button onclick="App.monitorDetail('${s.id}')" class="px-3 py-1.5 rounded-lg bg-[#1E2547] hover:bg-[#3B5BDB] text-white text-xs font-semibold">Lihat soal</button>` : ''}</td></tr>`;
+          <td class="px-4 py-2.5 text-right"><div class="flex flex-wrap gap-1.5 justify-end">${a?.status === 'terkunci' ? `${S.lockTokens[a.id] ? `<span class="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-mono font-bold">Token: ${esc(S.lockTokens[a.id])}</span>` : ''}
+            <button onclick="App.approveResume('${a.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">${S.lockTokens[a.id] ? 'Token baru' : 'Setujui lanjut'}</button>
+            <button onclick="App.redoAttempt('${a.id}')" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">Suruh ulang</button>` : ''}
+          ${a ? `<button onclick="App.monitorDetail('${s.id}')" class="px-3 py-1.5 rounded-lg bg-[#1E2547] hover:bg-[#3B5BDB] text-white text-xs font-semibold">Lihat soal</button>` : ''}</div></td></tr>`;
       }).join('') || '<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400 text-xs">Belum ada peserta.</td></tr>'}</tbody></table></div></div>
+    ${c.Terkunci ? '<p class="text-xs p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800"><b>Siswa terkunci:</b> pilih <b>Setujui lanjut</b> untuk membuat token baru (berikan ke siswa; waktu pengerjaan berhenti selama terkunci), atau <b>Suruh ulang</b> untuk menghapus pengerjaan sehingga siswa mengerjakan dari awal.</p>' : ''}
     <p class="text-[11px] text-slate-400">Diperbarui otomatis tiap 5 detik. "Login" = siswa sudah masuk aplikasi tetapi belum memulai ujian.</p></div>`;
 }
 

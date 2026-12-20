@@ -2,7 +2,8 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#1E2547">
     <title>Sistem CBT • TKA — Computer-Based Test</title>
     <script src="https://cdn.tailwindcss.com/3.4.17"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,6 +18,32 @@
         .fade-in { animation: fadeIn .2s ease-out; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
         @media print { .no-print { display: none !important; } body { background: #fff; } }
+        html { -webkit-text-size-adjust: 100%; }
+        button, [onclick] { touch-action: manipulation; }
+        @media (pointer: coarse) { button:not(.w-8):not(.w-9), select, input:not([type=checkbox]):not([type=radio]) { min-height: 40px; } }
+        @media (max-width: 640px) {
+            input, select, textarea { font-size: 16px !important; }              /* cegah zoom otomatis di iPhone */
+            #generic-modal { padding: 0; }
+            #modal-box { margin: 0 !important; border-radius: 0 !important; min-height: 100vh; max-width: 100% !important; }
+            #modal-body { max-height: none !important; padding: 1rem; }
+            #toast-container { right: .75rem; left: .75rem; max-width: none; }
+        }
+        /* Tabel menjadi kartu pada layar HP */
+        @media (max-width: 767px) {
+            table.resp thead { display: none; }
+            table.resp, table.resp tbody { display: block; width: 100%; }
+            table.resp tr { display: block; margin: .6rem; padding: .35rem 0; border: 1px solid #e2e8f0 !important; border-radius: .9rem; background: #fff; }
+            table.resp td { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .4rem .9rem !important; text-align: right !important; border: 0; }
+            table.resp td::before { content: attr(data-label); font-size: .65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #64748b; text-align: left; flex-shrink: 0; }
+            table.resp td[data-label=""]::before, table.resp td[colspan]::before { display: none; }
+            table.resp td[data-label=""] { justify-content: flex-end; }
+            table.resp td[colspan] { display: block; text-align: center !important; }
+            table.resp td > div.flex-1 { min-width: 6rem; }
+        }
+        /* Mode ujian: teks soal tidak bisa diseleksi/disalin */
+        #view-exam-runner { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+        #view-exam-runner input, #view-exam-runner textarea { user-select: text; -webkit-user-select: text; }
+        #view-exam-runner img { -webkit-user-drag: none; }
     </style>
 </head>
 <body class="min-h-screen flex flex-col overflow-x-hidden">
@@ -148,6 +175,7 @@
                 </div>
             </aside>
             <main class="flex-1 flex flex-col min-w-0 bg-[#EEF2F7]">
+                <div id="search-mobile" class="md:hidden hidden px-4 pt-3 no-print"><input oninput="App.search(this.value)" type="search" placeholder="Cari siswa, ujian, atau ruangan..." class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-[#3B5BDB] outline-none"></div>
                 <div id="main-content" class="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto"></div>
                 <footer class="px-6 py-4 text-center text-xs text-slate-500 border-t border-slate-200/80 no-print">Sistem CBT TKA • © 2026</footer>
             </main>
@@ -171,10 +199,10 @@
                 </div>
             </div>
         </header>
-        <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
             <div class="lg:col-span-8 xl:col-span-9">
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                    <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="px-4 sm:px-6 py-3 sm:py-4 bg-slate-50 border-b border-slate-200 rounded-t-2xl flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
                             <span id="runner-q-num" class="px-3 py-1 rounded-lg bg-[#3B5BDB] text-white text-xs font-bold"></span>
                             <span id="runner-q-type" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold"></span>
@@ -184,11 +212,12 @@
                             <input type="checkbox" id="runner-doubt" onchange="App.toggleDoubt()" class="accent-amber-500"> Ragu-ragu
                         </label>
                     </div>
-                    <div class="p-6 sm:p-8">
-                        <div id="runner-q-text" class="text-base sm:text-lg font-medium text-slate-800 leading-relaxed mb-6 whitespace-pre-line"></div>
+                    <div class="p-4 sm:p-8">
+                        <div id="runner-q-text" class="text-base sm:text-lg font-medium text-slate-800 leading-relaxed mb-4 whitespace-pre-line"></div>
+                        <div id="runner-q-img" class="mb-5"></div>
                         <div id="runner-q-input" class="space-y-3"></div>
                     </div>
-                    <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+                    <div class="sticky bottom-0 z-10 px-4 sm:px-6 py-3 sm:py-4 bg-slate-50/95 backdrop-blur border-t border-slate-200 rounded-b-2xl flex items-center justify-between gap-3" style="padding-bottom:max(.75rem,env(safe-area-inset-bottom))">
                         <button id="runner-prev" onclick="App.runnerNav(-1)" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 disabled:opacity-40"><i class="fa-solid fa-chevron-left mr-1"></i> Sebelumnya</button>
                         <button id="runner-next" onclick="App.runnerNav(1)" class="px-5 py-2 rounded-xl bg-[#3B5BDB] hover:bg-[#364FC7] text-white text-sm font-semibold shadow-sm">Selanjutnya <i class="fa-solid fa-chevron-right ml-1"></i></button>
                     </div>
@@ -197,7 +226,7 @@
             <aside class="lg:col-span-4 xl:col-span-3">
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 lg:sticky lg:top-20">
                     <h4 class="font-bold text-slate-800 text-sm mb-3">Navigasi Nomor Soal</h4>
-                    <div id="runner-grid" class="grid grid-cols-5 gap-2 mb-4"></div>
+                    <div id="runner-grid" class="grid grid-cols-6 sm:grid-cols-8 lg:grid-cols-5 gap-2 mb-4"></div>
                     <div class="flex flex-wrap gap-3 text-[11px] text-slate-500 pb-4 mb-4 border-b border-slate-100">
                         <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-[#3B5BDB] inline-block"></span>Dijawab</span>
                         <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-amber-400 inline-block"></span>Ragu</span>
@@ -207,6 +236,32 @@
                 </div>
             </aside>
         </main>
+    </div>
+
+    <!-- ===================== LAYAR UJIAN TERKUNCI ===================== -->
+    <div id="view-lock" class="hidden fixed inset-0 z-[150] bg-[#181E3A] items-start sm:items-center justify-center p-4 overflow-y-auto">
+        <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden my-auto">
+            <div class="bg-rose-600 text-white p-6 text-center">
+                <div class="w-16 h-16 mx-auto rounded-full bg-white/20 flex items-center justify-center text-3xl mb-3"><i class="fa-solid fa-lock"></i></div>
+                <h2 class="text-xl font-extrabold">Ujian Dikunci</h2>
+                <p class="text-rose-100 text-sm mt-1">Pelanggaran terdeteksi — waktu pengerjaan dihentikan sementara</p>
+            </div>
+            <div class="p-6 space-y-4">
+                <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800">
+                    <b>Penyebab:</b> <span id="lock-reason"></span>
+                    <span class="block text-xs mt-1">Jumlah pelanggaran: <b id="lock-count">1</b></span>
+                </div>
+                <p class="text-sm text-slate-600 leading-relaxed">Anda tidak dapat melanjutkan sendiri. Laporkan kepada guru/pengawas. Guru akan memutuskan: memberi <b>token baru</b> agar Anda dapat <b>melanjutkan</b>, atau meminta Anda <b>mengulang</b> ujian dari awal.</p>
+                <form id="lock-form" onsubmit="App.submitResume(event)" class="space-y-3">
+                    <label class="text-xs font-semibold text-slate-700">Token lanjut dari guru</label>
+                    <input id="lock-token" autocomplete="off" required placeholder="TOKEN BARU" class="w-full px-4 py-3 rounded-xl border-2 border-slate-300 focus:border-[#3B5BDB] outline-none text-center font-mono text-lg tracking-widest uppercase">
+                    <button class="w-full py-3 rounded-xl bg-[#3B5BDB] hover:bg-[#364FC7] text-white text-sm font-bold">Lanjutkan Ujian</button>
+                </form>
+                <div id="lock-msg" class="text-sm text-center text-slate-600"></div>
+                <button id="lock-home" onclick="App.leaveLock()" class="hidden w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">Kembali ke Beranda</button>
+                <button onclick="App.logout()" class="w-full py-2.5 rounded-xl border border-slate-300 text-slate-600 text-sm font-semibold hover:bg-slate-50">Keluar</button>
+            </div>
+        </div>
     </div>
 
     <script type="module" src="/js/main.js"></script>

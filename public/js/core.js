@@ -11,7 +11,7 @@ export const App = (window.App = { pages: {} });
 export const S = {
   user: null, settings: { school_name: '', academic_year: '', kkm: 75 },
   rooms: [], subjects: [], siswa: [], guru: [], exams: [], secrets: {}, questions: [], keys: {},
-  roomStudents: [], attempts: [], attMap: new Map(),
+  roomStudents: [], attempts: [], attMap: new Map(), lockTokens: {},
   menu: '', search: '', timers: {}, monitor: null,
 };
 
@@ -21,7 +21,7 @@ export const BTN = 'px-4 py-2 rounded-xl bg-[#3B5BDB] hover:bg-[#364FC7] text-wh
 export const BTN2 = 'px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50';
 export const BTN3 = 'px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer';
 export const STATE_CLS = { Berlangsung: 'bg-emerald-100 text-emerald-700', Terjadwal: 'bg-blue-100 text-blue-700', Selesai: 'bg-slate-200 text-slate-600', Nonaktif: 'bg-amber-100 text-amber-700' };
-export const STU_CLS = { 'Belum Login': 'bg-slate-100 text-slate-600', Login: 'bg-blue-100 text-blue-700', Mengerjakan: 'bg-amber-100 text-amber-700', Selesai: 'bg-emerald-100 text-emerald-700' };
+export const STU_CLS = { 'Belum Login': 'bg-slate-100 text-slate-600', Login: 'bg-blue-100 text-blue-700', Mengerjakan: 'bg-amber-100 text-amber-700', Terkunci: 'bg-rose-100 text-rose-700', Selesai: 'bg-emerald-100 text-emerald-700' };
 export const QTYPES = {
   PG: { label: 'Pilihan Ganda', badge: 'bg-blue-50 text-blue-700 border-blue-200' },
   PGK: { label: 'PG Kompleks', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
@@ -170,19 +170,19 @@ export function participantsOf(e) {
 export const attemptOf = (examId, studentId) => S.attMap.get(`${examId}|${studentId}`);
 export function studentStatus(e, s) {
   const a = attemptOf(e.id, s.id);
-  if (a) return a.status === 'selesai' ? 'Selesai' : 'Mengerjakan';
+  if (a) return a.status === 'selesai' ? 'Selesai' : a.status === 'terkunci' ? 'Terkunci' : 'Mengerjakan';
   if (s.last_seen && Date.now() - new Date(s.last_seen) < 90000) return 'Login';
   return 'Belum Login';
 }
 export function examStats(e) {
   const list = participantsOf(e);
-  const c = { total: list.length, 'Belum Login': 0, Login: 0, Mengerjakan: 0, Selesai: 0 };
+  const c = { total: list.length, 'Belum Login': 0, Login: 0, Mengerjakan: 0, Terkunci: 0, Selesai: 0 };
   list.forEach((s) => c[studentStatus(e, s)]++);
   c.pct = c.total ? Math.round((c.Selesai / c.total) * 100) : 0;
   return c;
 }
 const indexAttempts = () => { S.attMap = new Map(S.attempts.map((a) => [`${a.exam_id}|${a.student_id}`, a])); };
-const ATT_COLS = 'id,exam_id,student_id,status,started_at,finished_at,last_seen,answered,violations,auto_score,essay_score,essay_detail,max_score,final_score,essay_graded';
+const ATT_COLS = 'id,exam_id,student_id,status,started_at,finished_at,last_seen,answered,violations,auto_score,essay_score,essay_detail,max_score,final_score,essay_graded,lock_reason,locked_at';
 
 // ---------- Muat data ----------
 export async function loadData() {
@@ -202,6 +202,7 @@ export async function loadData() {
       fetchAll('questions', '*', (q) => q.order('created_at').order('id')),
       fetchAll('question_keys', '*', (q) => q.order('question_id')),
       fetchAll('room_students', '*', (q) => q.order('room_id').order('student_id')),
+      fetchAll('attempt_tokens', '*', (q) => q.order('attempt_id')),
     );
     if (S.user.role === 'admin') jobs.push(fetchAll('profiles', '*', (q) => q.eq('role', 'guru').order('kelas').order('name').order('id')));
   }
@@ -213,7 +214,8 @@ export async function loadData() {
     S.questions = r[6];
     S.keys = Object.fromEntries(r[7].map((x) => [x.question_id, x.answer]));
     S.roomStudents = r[8];
-    S.guru = r[9] || [];
+    S.lockTokens = Object.fromEntries(r[9].map((x) => [x.attempt_id, x.token]));
+    S.guru = r[10] || [];
   }
   indexAttempts();
 }
@@ -234,7 +236,10 @@ export async function reload(...names) {
       S.siswa = await fetchAll('profiles', '*', (q) => q.eq('role', 'siswa').order('kelas').order('name').order('id'));
       if (S.user.role === 'admin') S.guru = await fetchAll('profiles', '*', (q) => q.eq('role', 'guru').order('kelas').order('name').order('id'));
     },
-    attempts: async () => { S.attempts = await fetchAll('exam_attempts', ATT_COLS, (q) => q.order('id')); indexAttempts(); },
+    attempts: async () => {
+      S.attempts = await fetchAll('exam_attempts', ATT_COLS, (q) => q.order('id')); indexAttempts();
+      if (isStaff()) S.lockTokens = Object.fromEntries((await fetchAll('attempt_tokens', '*', (q) => q.order('attempt_id'))).map((x) => [x.attempt_id, x.token]));
+    },
   };
   for (const n of names) await map[n]();
 }
@@ -256,7 +261,9 @@ App.login = async (e) => {
 export async function enterApp() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return showLogin();
-  const { data: prof } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+  const { data: prof, error: profErr } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+  if (profErr) console.error(profErr);
+  if (!prof && profErr) { await sb.auth.signOut(); showLogin(); return toast('Gagal membaca profil: ' + profErr.message, 'error'); }
   if (!prof) { await sb.auth.signOut(); showLogin(); return toast('Profil akun tidak ditemukan. Hubungi administrator.', 'error'); }
   S.user = prof;
   try { await loadData(); } catch (e) { console.error(e); toast('Gagal memuat data: ' + e.message, 'error'); }
@@ -267,11 +274,13 @@ export async function enterApp() {
   $('nav-avatar').textContent = ini; $('nav-username').textContent = prof.name; $('nav-role').textContent = roleLabel;
   $('dd-name').textContent = prof.name; $('dd-role').textContent = roleLabel;
   $('search-box').classList.toggle('md:flex', isStaff()); $('search-box').classList.toggle('hidden', !isStaff());
+  $('search-mobile').classList.toggle('hidden', !isStaff());
   buildSidebar(); App.home(); startBackground();
   toast(`Selamat datang, ${prof.name}!`, 'success');
+  if (!isStaff()) App.onStudentReady?.();
 }
 
-function showLogin() { hide('view-boot'); hide('view-app'); hide('view-exam-runner'); show('view-login'); }
+function showLogin() { hide('view-boot'); hide('view-app'); hide('view-exam-runner'); hide('view-lock'); show('view-login'); }
 
 function startBackground() {
   clearInterval(S.timers.hb); clearInterval(S.timers.live);
@@ -290,7 +299,7 @@ function startBackground() {
 }
 
 App.logout = async () => {
-  clearInterval(S.timers.hb); clearInterval(S.timers.live); closeModal();
+  App.onLogout?.(); clearInterval(S.timers.hb); clearInterval(S.timers.live); closeModal();
   await sb.auth.signOut();
   S.user = null; $('profile-dropdown').classList.add('hidden'); showLogin();
 };
@@ -352,3 +361,37 @@ export async function boot() {
   const { data: { session } } = await sb.auth.getSession();
   if (session) await enterApp(); else showLogin();
 }
+
+// ---------- Foto soal ----------
+export const imgUrl = (path) => (path ? sb.storage.from('question-images').getPublicUrl(path).data.publicUrl : '');
+App.zoomImg = (url) => openModal('Gambar Soal', `<img src="${esc(url)}" alt="Gambar soal" class="w-full h-auto rounded-lg">`, true);
+export async function compressImage(file, max = 1280, quality = 0.82) {
+  if (!/^image\//.test(file.type)) throw new Error('File harus berupa gambar (JPG/PNG/WebP)');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Gambar tidak dapat dibaca. Gunakan JPG/PNG/WebP.')); i.src = url; });
+    const k = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Gagal memproses gambar'))), 'image/jpeg', quality));
+  } finally { URL.revokeObjectURL(url); }
+}
+App.previewImg = (input, boxId) => {
+  const f = input.files[0], box = $(boxId);
+  box.innerHTML = f ? `<img src="${URL.createObjectURL(f)}" class="max-h-48 rounded-lg border">` : '';
+};
+
+// ---------- Responsif: tabel otomatis menjadi kartu di layar kecil ----------
+export function decorate(root) {
+  if (!root) return;
+  root.querySelectorAll('table').forEach((t) => {
+    t.classList.add('resp');
+    const heads = [...t.querySelectorAll('thead th')].map((h) => h.textContent.trim());
+    t.querySelectorAll('tbody tr').forEach((tr) => [...tr.children].forEach((td, i) => {
+      if (!td.hasAttribute('data-label')) td.setAttribute('data-label', heads[i] || '');
+    }));
+  });
+}
+let _raf = 0;
+const _sched = () => { cancelAnimationFrame(_raf); _raf = requestAnimationFrame(() => { decorate($('main-content')); decorate($('modal-body')); }); };
+['main-content', 'modal-body'].forEach((id) => new MutationObserver(_sched).observe($(id), { childList: true, subtree: true }));
