@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#1E2547">
-    <title>Sistem CBT • TKA — Computer-Based Test</title>
+    <title>CBT TKA — Computer-Based Test</title>
+    <link rel="icon" id="favicon" href="data:,">
     <script src="https://cdn.tailwindcss.com/3.4.17"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -91,8 +92,8 @@
         <div class="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 bg-white rounded-3xl shadow-2xl overflow-hidden z-10 border border-white/10">
             <div class="lg:col-span-5 bg-[#1E2547] text-white p-8 flex flex-col justify-center relative">
                 <div class="flex items-center gap-3 mb-6">
-                    <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-[#3B5BDB] to-[#4C6EF5] flex items-center justify-center shadow-lg"><i class="fa-solid fa-shield-halved text-xl"></i></div>
-                    <div class="font-extrabold text-lg tracking-tight leading-none">Sistem CBT • TKA</div>
+                    <div class="brand-logo w-11 h-11 shrink-0 rounded-xl bg-gradient-to-br from-[#3B5BDB] to-[#4C6EF5] flex items-center justify-center shadow-lg overflow-hidden"><i class="fa-solid fa-shield-halved text-xl"></i></div>
+                    <div class="brand-name font-extrabold text-lg tracking-tight leading-tight">CBT TKA</div>
                 </div>
                 <h1 class="text-2xl font-bold leading-snug">Platform Ujian Digital Terpadu & Modern</h1>
                 <p class="text-indigo-200/90 text-xs mt-3 leading-relaxed">Ujian berbasis komputer dengan jadwal terpusat, pemantauan langsung, dan laporan hasil yang mudah diunduh.</p>
@@ -122,17 +123,17 @@
                 <p class="mt-6 text-xs text-slate-500">Lupa kata sandi? Hubungi guru kelas atau administrator sekolah.</p>
             </div>
         </div>
-        <p class="mt-6 text-xs text-indigo-200/70">Sistem CBT TKA • © 2026</p>
+        <p class="mt-6 text-xs text-indigo-200/70 text-center"><span class="brand-name">CBT TKA</span> • © 2026</p>
     </section>
 
     <!-- ===================== APLIKASI UTAMA ===================== -->
     <div id="view-app" class="hidden min-h-screen flex-col">
         <header class="sticky top-0 z-40 h-16 bg-[#1E2547] text-white shadow-md flex items-center justify-between px-4 lg:px-6 shrink-0 no-print">
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 min-w-0">
                 <button onclick="App.toggleSidebar()" class="lg:hidden w-9 h-9 rounded-lg hover:bg-white/10 flex items-center justify-center"><i class="fa-solid fa-bars text-lg"></i></button>
-                <div class="flex items-center gap-2.5 cursor-pointer" onclick="App.home()">
-                    <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-[#3B5BDB] to-[#4C6EF5] flex items-center justify-center shadow"><i class="fa-solid fa-shield-halved text-base"></i></div>
-                    <span class="font-bold text-base sm:text-lg tracking-tight whitespace-nowrap">Sistem CBT • TKA</span>
+                <div class="flex items-center gap-2.5 cursor-pointer min-w-0" onclick="App.home()">
+                    <div class="brand-logo w-9 h-9 shrink-0 rounded-lg bg-gradient-to-br from-[#3B5BDB] to-[#4C6EF5] flex items-center justify-center shadow overflow-hidden"><i class="fa-solid fa-shield-halved text-base"></i></div>
+                    <span class="brand-name font-bold text-base sm:text-lg tracking-tight truncate max-w-[11rem] sm:max-w-md">CBT TKA</span>
                 </div>
             </div>
             <div class="flex items-center gap-3 sm:gap-4">
@@ -177,7 +178,7 @@
             <main class="flex-1 flex flex-col min-w-0 bg-[#EEF2F7]">
                 <div id="search-mobile" class="md:hidden hidden px-4 pt-3 no-print"><input oninput="App.search(this.value)" type="search" placeholder="Cari siswa, ujian, atau ruangan..." class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-[#3B5BDB] outline-none"></div>
                 <div id="main-content" class="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto"></div>
-                <footer class="px-6 py-4 text-center text-xs text-slate-500 border-t border-slate-200/80 no-print">Sistem CBT TKA • © 2026</footer>
+                <footer class="px-6 py-4 text-center text-xs text-slate-500 border-t border-slate-200/80 no-print"><span class="brand-name">CBT TKA</span> • © 2026</footer>
             </main>
         </div>
     </div>

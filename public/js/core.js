@@ -267,6 +267,7 @@ export async function enterApp() {
   if (!prof) { await sb.auth.signOut(); showLogin(); return toast('Profil akun tidak ditemukan. Hubungi administrator.', 'error'); }
   S.user = prof;
   try { await loadData(); } catch (e) { console.error(e); toast('Gagal memuat data: ' + e.message, 'error'); }
+  applyBranding(); cacheBrand();
 
   hide('view-boot'); hide('view-login'); show('view-app');
   const ini = prof.name.split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase();
@@ -358,22 +359,24 @@ export function renderContent() {
 App.rerender = renderContent;
 
 export async function boot() {
+  await Promise.race([loadPublicBrand(), new Promise((r) => setTimeout(r, 1500))]);
   const { data: { session } } = await sb.auth.getSession();
   if (session) await enterApp(); else showLogin();
 }
 
 // ---------- Foto soal ----------
+export const bucketUrl = (bucket, path) => (path ? sb.storage.from(bucket).getPublicUrl(path).data.publicUrl : '');
 export const imgUrl = (path) => (path ? sb.storage.from('question-images').getPublicUrl(path).data.publicUrl : '');
 App.zoomImg = (url) => openModal('Gambar Soal', `<img src="${esc(url)}" alt="Gambar soal" class="w-full h-auto rounded-lg">`, true);
-export async function compressImage(file, max = 1280, quality = 0.82) {
+export async function compressImage(file, max = 1280, quality = 0.82, type = 'image/jpeg') {
   if (!/^image\//.test(file.type)) throw new Error('File harus berupa gambar (JPG/PNG/WebP)');
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Gambar tidak dapat dibaca. Gunakan JPG/PNG/WebP.')); i.src = url; });
     const k = Math.min(1, max / Math.max(img.width, img.height));
     const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
-    return await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Gagal memproses gambar'))), 'image/jpeg', quality));
+    const ctx = c.getContext('2d'); if (type === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); } ctx.drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Gagal memproses gambar'))), type, quality));
   } finally { URL.revokeObjectURL(url); }
 }
 App.previewImg = (input, boxId) => {
@@ -395,3 +398,30 @@ export function decorate(root) {
 let _raf = 0;
 const _sched = () => { cancelAnimationFrame(_raf); _raf = requestAnimationFrame(() => { decorate($('main-content')); decorate($('modal-body')); }); };
 ['main-content', 'modal-body'].forEach((id) => new MutationObserver(_sched).observe($(id), { childList: true, subtree: true }));
+
+// ---------- Nama aplikasi & logo sekolah ----------
+export function brandName() {
+  const n = (S.settings.school_name || '').trim();
+  return !n || n === 'Nama Sekolah' ? 'CBT TKA' : `CBT ${n}`;
+}
+export function applyBranding() {
+  const name = brandName(), url = bucketUrl('school-assets', S.settings.logo_path);
+  document.querySelectorAll('.brand-name').forEach((e) => { e.textContent = name; e.title = name; });
+  document.title = `${name} — Computer-Based Test`;
+  document.querySelectorAll('.brand-logo').forEach((box) => {
+    if (!box.dataset.def) box.dataset.def = box.innerHTML;
+    if (url) { box.innerHTML = `<img src="${esc(url)}" alt="Logo sekolah" class="w-full h-full object-contain">`; box.classList.add('!bg-none', '!bg-white', 'p-0.5'); }
+    else { box.innerHTML = box.dataset.def; box.classList.remove('!bg-none', '!bg-white', 'p-0.5'); }
+  });
+  const fav = $('favicon'); if (fav) fav.href = url || 'data:,';
+}
+export function cacheBrand() {
+  try { localStorage.setItem('cbt_brand', JSON.stringify({ school_name: S.settings.school_name, logo_path: S.settings.logo_path })); } catch { /* abaikan */ }
+}
+async function loadPublicBrand() {
+  try { const c = JSON.parse(localStorage.getItem('cbt_brand') || 'null'); if (c) { Object.assign(S.settings, c); applyBranding(); } } catch { /* abaikan */ }
+  try {
+    const { data } = await sb.rpc('get_public_settings');
+    if (data) { S.settings.school_name = data.school_name; S.settings.logo_path = data.logo_path; applyBranding(); cacheBrand(); }
+  } catch { /* belum ada fungsi: pakai nama bawaan */ }
+}

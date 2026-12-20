@@ -4,7 +4,7 @@
 import {
   sb, S, App, $, esc, toast, openModal, closeModal, confirmBox, guard, must, api, parseCSV, download, toCSV,
   badge, kelasOptions, examState, examStats, participantsOf, studentStatus, attemptOf, reload, renderContent,
-  INP, BTN, BTN2, BTN3, STATE_CLS, STU_CLS, scheduleText, fmtDT,
+  INP, BTN, BTN2, BTN3, STATE_CLS, STU_CLS, scheduleText, fmtDT, bucketUrl, brandName, applyBranding, cacheBrand, compressImage,
 } from './core.js';
 
 const P = App.pages;
@@ -334,14 +334,53 @@ App.deleteMapel = (id) => confirmBox('Hapus Mapel?', 'Soal & ujian yang memakai 
   guard(async () => { must(await sb.from('subjects').delete().eq('id', id)); await reload('subjects'); renderContent(); }, 'Mapel dihapus'), true);
 
 // ===================== PENGATURAN (ADMIN) =====================
-P.pengaturan = () => `<div class="fade-in max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
-  <h1 class="text-xl font-extrabold text-slate-900">Pengaturan Sistem</h1>
-  <div class="space-y-3 text-sm">
-    <div><label class="text-xs font-semibold text-slate-600">Nama Sekolah / Instansi</label><input id="set-school" value="${esc(S.settings.school_name)}" class="${INP}"></div>
-    <div><label class="text-xs font-semibold text-slate-600">Tahun Pelajaran</label><input id="set-year" value="${esc(S.settings.academic_year)}" class="${INP}"></div>
-    <div><label class="text-xs font-semibold text-slate-600">Standar KKM (nilai 0–100)</label><input type="number" min="0" max="100" id="set-kkm" value="${S.settings.kkm}" class="${INP}"></div></div>
-  <button onclick="App.saveSettings()" class="${BTN} !px-5 !py-2.5 !text-sm">Simpan Pengaturan</button></div>`;
+P.pengaturan = () => {
+  const url = bucketUrl('school-assets', S.settings.logo_path);
+  return `<div class="fade-in max-w-2xl space-y-5">
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+    <h1 class="text-xl font-extrabold text-slate-900">Pengaturan Sistem</h1>
+    <div class="p-4 rounded-xl bg-indigo-50 border border-indigo-100">
+      <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Nama aplikasi (otomatis)</div>
+      <div id="brand-preview" class="text-lg font-extrabold text-[#1E2547] mt-0.5 break-words">${esc(brandName())}</div></div>
+    <div class="space-y-3 text-sm">
+      <div><label class="text-xs font-semibold text-slate-600">Nama Sekolah / Instansi</label><input id="set-school" oninput="App.previewBrand(this.value)" value="${esc(S.settings.school_name)}" placeholder="Contoh: SD Negeri Betek I Krucil" class="${INP}"></div>
+      <div><label class="text-xs font-semibold text-slate-600">Tahun Pelajaran</label><input id="set-year" value="${esc(S.settings.academic_year)}" class="${INP}"></div>
+      <div><label class="text-xs font-semibold text-slate-600">Standar KKM (nilai 0–100)</label><input type="number" min="0" max="100" id="set-kkm" value="${S.settings.kkm}" class="${INP}"></div></div>
+    <button onclick="App.saveSettings()" class="${BTN} !px-5 !py-2.5 !text-sm">Simpan Pengaturan</button></div>
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+    <h2 class="text-base font-extrabold text-slate-900">Logo Sekolah</h2>
+    <p class="text-xs text-slate-500">Logo tampil di halaman login, header aplikasi, dan ikon tab browser. Gunakan gambar persegi (PNG transparan paling baik). Gambar otomatis dikecilkan.</p>
+    <div class="flex flex-wrap items-center gap-4">
+      <div class="w-24 h-24 rounded-2xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden" id="logo-box">${url ? `<img src="${esc(url)}" class="w-full h-full object-contain">` : '<i class="fa-regular fa-image text-3xl text-slate-300"></i>'}</div>
+      <div class="space-y-2"><input type="file" id="set-logo" accept="image/png,image/jpeg,image/webp" onchange="App.pickLogo(this)" class="text-xs">
+        <div class="flex flex-wrap gap-2"><button onclick="App.saveLogo()" class="${BTN}">Unggah & Pakai Logo</button>${url ? `<button onclick="App.removeLogo()" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-semibold">Hapus Logo</button>` : ''}</div></div></div></div></div>`;
+};
+App.previewBrand = (v) => {
+  const n = v.trim(); $('brand-preview').textContent = !n || n === 'Nama Sekolah' ? 'CBT TKA' : `CBT ${n}`;
+};
+App.pickLogo = (input) => {
+  const f = input.files[0]; if (!f) return;
+  $('logo-box').innerHTML = `<img src="${URL.createObjectURL(f)}" class="w-full h-full object-contain">`;
+};
 App.saveSettings = () => guard(async () => {
   const row = { school_name: $('set-school').value.trim(), academic_year: $('set-year').value.trim(), kkm: Number($('set-kkm').value) };
   must(await sb.from('settings').update(row).eq('id', 1)); Object.assign(S.settings, row);
-}, 'Pengaturan disimpan');
+  applyBranding(); cacheBrand(); renderContent();
+}, 'Pengaturan disimpan — nama aplikasi diperbarui');
+const removeLogoFile = (path) => { if (path) sb.storage.from('school-assets').remove([path]).then(() => {}, () => {}); };
+App.saveLogo = () => guard(async () => {
+  const f = $('set-logo').files[0]; if (!f) throw new Error('Pilih file logo terlebih dahulu');
+  const blob = await compressImage(f, 512, 0.92, 'image/png');
+  const path = `logo-${Date.now()}.png`;
+  const { error } = await sb.storage.from('school-assets').upload(path, blob, { contentType: 'image/png', cacheControl: '31536000' });
+  if (error) throw new Error('Gagal mengunggah logo: ' + error.message + ' (pastikan update_v3.sql sudah dijalankan)');
+  const old = S.settings.logo_path;
+  const { error: e2 } = await sb.from('settings').update({ logo_path: path }).eq('id', 1);
+  if (e2) { removeLogoFile(path); throw new Error(e2.message + ' (pastikan update_v3.sql sudah dijalankan)'); }
+  S.settings.logo_path = path; removeLogoFile(old); applyBranding(); cacheBrand(); renderContent();
+}, 'Logo sekolah diperbarui');
+App.removeLogo = () => confirmBox('Hapus Logo?', 'Logo sekolah akan dihapus dan diganti ikon bawaan.', () => guard(async () => {
+  const old = S.settings.logo_path;
+  must(await sb.from('settings').update({ logo_path: null }).eq('id', 1));
+  S.settings.logo_path = null; removeLogoFile(old); applyBranding(); cacheBrand(); renderContent();
+}, 'Logo dihapus'), true);

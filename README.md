@@ -97,3 +97,18 @@ Fitur baru:
 - **Mode ketat** (opsi pada form Ujian, aktif secara bawaan): selama ujian, berpindah tab/aplikasi, keluar layar penuh, atau menutup/memuat ulang halaman = pelanggaran → ujian **terkunci**, waktu pengerjaan berhenti. Guru membuka **Monitoring Live** → pilih **Setujui lanjut** (token baru sekali pakai untuk siswa) atau **Suruh ulang** (pengerjaan dihapus, siswa mulai dari awal).
 
 Catatan: web tidak dapat memblokir tab lain secara fisik; sistem mendeteksi lalu mengunci. Foto soal disimpan pada bucket publik dengan nama acak (tidak bisa ditebak) — jangan gunakan untuk materi yang harus benar-benar rahasia.
+
+
+---
+# UPDATE v3 — Impor soal dari Word, nama aplikasi & logo sekolah
+
+Cara memasang:
+1. **Supabase → SQL Editor**: jalankan `supabase/update_v3.sql` (pastikan `update_v2.sql` sudah pernah dijalankan). Hasil harus *Success*.
+2. Timpa file proyek dengan versi baru, lalu **Commit** + **Push origin** di GitHub Desktop. Vercel men-deploy otomatis.
+3. Muat ulang aplikasi dengan Ctrl + F5.
+
+Fitur baru:
+- **Bank Soal → Impor dari Word**: baca file `.docx` (atau teks tempel). Jenis soal dikenali otomatis dari judul bagian dan struktur soal (PG, PG Kompleks, Benar-Salah, Isian Singkat, Uraian/Esai, Menjodohkan). Kelas dan mata pelajaran diambil dari tabel kop dokumen. Gambar pada soal ikut diimpor. Ada **pratinjau**, pengubah jenis soal, dan kolom **Tempel kunci jawaban** (format `1. B`, `21. A,C`, `26. Salah`).
+- **Edit soal & kunci**: tombol **Edit** pada kartu soal (teks, bobot, pilihan, kunci).
+- **Isian singkat**: beberapa jawaban benar dipisahkan tanda `|`, contoh `perangkat keras|hardware`.
+- **Pengaturan**: nama sekolah otomatis menjadi nama aplikasi (`CBT <Nama Sekolah>`) di login, header, judul tab; **logo sekolah** dapat diunggah (tampil di login, header, dan ikon tab).

@@ -8,7 +8,7 @@ import {
 } from './core.js';
 
 const P = App.pages;
-const LET = ['A', 'B', 'C', 'D'];
+const LET = ['A', 'B', 'C', 'D', 'E', 'F'];
 const SID = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`; // unik per pemuatan halaman
 const mapelName = (id) => S.subjects.find((m) => m.id === id)?.name || '';
 const myAttempt = (examId) => S.attempts.find((a) => a.exam_id === examId && a.student_id === S.user.id);

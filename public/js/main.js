@@ -1,6 +1,7 @@
 import { boot } from './core.js';
 import './staff.js';
 import './staff2.js';
+import './soal-import.js';
 import './student.js';
 
 boot().catch((e) => {

@@ -11,7 +11,8 @@ import { isAdmin, myKelas, mapelName, roomName, visibleExams, pageHead, tableWra
 const P = App.pages;
 const match = (...v) => !S.search || v.some((x) => String(x ?? '').toLowerCase().includes(S.search));
 const THEAD = 'bg-slate-50 text-xs text-slate-500 uppercase tracking-wider border-b border-slate-200';
-const LET = ['A', 'B', 'C', 'D'];
+const LET = ['A', 'B', 'C', 'D', 'E', 'F'];
+const L4 = LET.slice(0, 4);
 
 // ===================== BANK SOAL =====================
 P.bank_soal = () => {
@@ -23,7 +24,8 @@ P.bank_soal = () => {
       ${adm ? `<select onchange="S_.fSoalKelas=this.value;App.rerender()" class="${INP} !mt-0 !w-auto">${kelasOptions(fk, true)}</select>` : ''}
       <select onchange="S_.fSoalTipe=this.value;App.rerender()" class="${INP} !mt-0 !w-auto"><option value="">Semua Tipe</option>${Object.entries(QTYPES).map(([k, v]) => `<option value="${k}" ${ft === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
       <button onclick="App.soalTemplate()" class="${BTN2}"><i class="fa-solid fa-download mr-1.5"></i>Template CSV</button>
-      <label class="${BTN3}"><i class="fa-solid fa-file-import mr-1.5"></i>Impor CSV<input type="file" accept=".csv" class="hidden" onchange="App.importSoal(event)"></label>
+      <label class="${BTN2} cursor-pointer"><i class="fa-solid fa-file-csv mr-1.5"></i>Impor CSV<input type="file" accept=".csv" class="hidden" onchange="App.importSoal(event)"></label>
+      <button onclick="App.openImport()" class="${BTN3}"><i class="fa-solid fa-file-word mr-1.5"></i>Impor dari Word</button>
       <button onclick="App.openSoal()" class="${BTN}"><i class="fa-solid fa-plus mr-1.5"></i>Buat Soal</button>`)}
     <div class="space-y-3">${list.map((q, i) => {
       const t = QTYPES[q.type];
@@ -38,8 +40,8 @@ P.bank_soal = () => {
           <p class="text-sm font-semibold text-slate-800 whitespace-pre-line">${esc(q.text)}</p>
           ${q.image_path ? `<img src="${esc(imgUrl(q.image_path))}" loading="lazy" alt="Foto soal" onclick="App.zoomImg(this.src)" class="mt-2 max-h-40 max-w-full rounded-lg border cursor-zoom-in">` : ''}
           ${['PG', 'PGK'].includes(q.type) ? `<ul class="text-xs text-slate-600 mt-1.5 grid sm:grid-cols-2 gap-x-4">${q.options.map((o, j) => `<li><b>${LET[j]}.</b> ${esc(o)}</li>`).join('')}</ul>` : ''}
-          <p class="text-xs text-emerald-700 mt-1.5 font-medium">Kunci: ${esc(key)}</p></div>
-        <div class="self-start flex gap-2"><button title="${q.image_path ? 'Ganti / hapus foto' : 'Tambah foto'}" onclick="App.openSoalFoto('${q.id}')" class="px-3 py-1.5 rounded-lg ${q.image_path ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-700'} text-xs font-semibold hover:opacity-80"><i class="fa-solid fa-image mr-1"></i>${q.image_path ? 'Foto' : '+ Foto'}</button>
+          ${q.type !== 'ES' && !String(S.keys[q.id] ?? '').trim() ? '<p class="text-xs text-rose-600 mt-1.5 font-semibold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Kunci jawaban belum diisi — nilai otomatis belum akurat</p>' : `<p class="text-xs text-emerald-700 mt-1.5 font-medium">Kunci: ${esc(key)}</p>`}</div>
+        <div class="self-start flex gap-2"><button title="Edit soal & kunci" onclick="App.openEditSoal('${q.id}')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200"><i class="fa-solid fa-pen mr-1"></i>Edit</button><button title="${q.image_path ? 'Ganti / hapus foto' : 'Tambah foto'}" onclick="App.openSoalFoto('${q.id}')" class="px-3 py-1.5 rounded-lg ${q.image_path ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-700'} text-xs font-semibold hover:opacity-80"><i class="fa-solid fa-image mr-1"></i>${q.image_path ? 'Foto' : '+ Foto'}</button>
         <button onclick="App.deleteSoal('${q.id}')" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-600 text-xs font-semibold hover:bg-rose-100"><i class="fa-solid fa-trash"></i></button></div></div>`;
     }).join('') || '<div class="bg-white p-10 rounded-2xl border text-center text-slate-400 text-sm">Belum ada soal.</div>'}</div></div>`;
 };
@@ -69,17 +71,17 @@ App.soalMapel = () => {
 App.soalFields = () => {
   const t = $('f-q-type').value, box = $('soal-fields');
   if (t === 'PG' || t === 'PGK') {
-    box.innerHTML = `<div class="grid grid-cols-2 gap-2.5 mb-3">${LET.map((l) => `<input id="f-q-${l}" placeholder="Opsi ${l}" required class="${INP} !mt-0">`).join('')}</div>
+    box.innerHTML = `<div class="grid grid-cols-2 gap-2.5 mb-3">${L4.map((l) => `<input id="f-q-${l}" placeholder="Opsi ${l}" required class="${INP} !mt-0">`).join('')}</div>
       <label class="text-xs font-semibold">Kunci Jawaban ${t === 'PGK' ? '(boleh lebih dari satu)' : ''}</label>
-      ${t === 'PG' ? `<select id="f-q-key" class="${INP}">${LET.map((l) => `<option>${l}</option>`).join('')}</select>`
-        : `<div class="flex gap-4 mt-2">${LET.map((l) => `<label class="flex items-center gap-1.5 text-sm"><input type="checkbox" class="q-key accent-[#3B5BDB]" value="${l}">${l}</label>`).join('')}</div>`}`;
+      ${t === 'PG' ? `<select id="f-q-key" class="${INP}">${L4.map((l) => `<option>${l}</option>`).join('')}</select>`
+        : `<div class="flex gap-4 mt-2">${L4.map((l) => `<label class="flex items-center gap-1.5 text-sm"><input type="checkbox" class="q-key accent-[#3B5BDB]" value="${l}">${l}</label>`).join('')}</div>`}`;
   } else if (t === 'BS') box.innerHTML = `<label class="text-xs font-semibold">Kunci Jawaban</label><select id="f-q-key" class="${INP}"><option>Benar</option><option>Salah</option></select>`;
   else if (t === 'MJ') box.innerHTML = `<label class="text-xs font-semibold">Pasangan (satu baris satu pasangan, format <code>Premis:Jawaban</code>)</label><textarea id="f-q-pairs" rows="4" required placeholder="Langit:Biru&#10;Daun:Hijau&#10;Arang:Hitam" class="${INP} font-mono"></textarea>`;
-  else if (t === 'IS') box.innerHTML = `<label class="text-xs font-semibold">Kunci Jawaban Singkat (tidak peka huruf besar/kecil)</label><input id="f-q-key" required class="${INP}">`;
+  else if (t === 'IS') box.innerHTML = `<label class="text-xs font-semibold">Kunci Jawaban Singkat (tidak peka huruf besar/kecil). Beberapa jawaban benar dipisah tanda | , contoh: perangkat keras|hardware</label><input id="f-q-key" required class="${INP}">`;
   else box.innerHTML = `<div class="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs font-medium">Soal Esai dinilai manual oleh guru melalui menu <b>Hasil & Nilai</b>.</div>`;
 };
 
-function buildMJ(pairsText) {
+export function buildMJ(pairsText) {
   const pairs = pairsText.split('|').map((l) => l.trim()).filter(Boolean);
   if (pairs.length < 2) throw new Error('Menjodohkan minimal 2 pasangan');
   const left = [], right = [];
@@ -90,7 +92,7 @@ function buildMJ(pairsText) {
   });
   return { options: { left, right: [...new Set(right)].sort() }, key: pairs.map((p) => p.split(':').map((x) => x.trim()).join(':')).join('|') };
 }
-async function insertQuestions(items) { // items: [{q, key}]
+export async function insertQuestions(items) { // items: [{q, key}]
   for (let i = 0; i < items.length; i += 100) {
     const chunk = items.slice(i, i + 100);
     const rows = must(await sb.from('questions').insert(chunk.map((x) => x.q)).select('id'));
@@ -102,7 +104,7 @@ App.saveSoal = (e) => {
   guard(async () => {
     const type = $('f-q-type').value; let options = [], key = '';
     if (type === 'PG' || type === 'PGK') {
-      options = LET.map((l) => $(`f-q-${l}`).value.trim());
+      options = L4.map((l) => $(`f-q-${l}`).value.trim());
       key = type === 'PG' ? $('f-q-key').value : [...document.querySelectorAll('.q-key:checked')].map((c) => c.value).join(',');
       if (!key) throw new Error('Pilih minimal satu kunci jawaban');
     } else if (type === 'BS') { options = ['Benar', 'Salah']; key = $('f-q-key').value; }
@@ -116,14 +118,14 @@ App.saveSoal = (e) => {
     await reload('questions'); closeModal(); renderContent();
   }, 'Soal disimpan');
 };
-async function uploadQImage(file) {
+export async function uploadQImage(file) {
   const blob = await compressImage(file);
   const path = `${S.user.id}/${crypto.randomUUID()}.jpg`;
   const { error } = await sb.storage.from('question-images').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
   if (error) throw new Error('Gagal mengunggah foto: ' + error.message + ' (pastikan update_v2.sql sudah dijalankan)');
   return path;
 }
-const removeQImage = (path) => { if (path) sb.storage.from('question-images').remove([path]).then(() => {}, () => {}); };
+export const removeQImage = (path) => { if (path) sb.storage.from('question-images').remove([path]).then(() => {}, () => {}); };
 
 App.openSoalFoto = (id) => {
   const q = S.questions.find((x) => x.id === id);
