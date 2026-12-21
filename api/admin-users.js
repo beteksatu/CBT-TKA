@@ -1,6 +1,7 @@
 // Vercel Serverless Function — manajemen akun (butuh SERVICE ROLE KEY, hanya di server)
 // POST /api/admin-users  { action: 'create' | 'bulk_create' | 'reset_password' | 'update' | 'delete', ... }
 import { createClient } from '@supabase/supabase-js';
+import { randomInt } from 'node:crypto';
 
 const DOMAIN = (process.env.EMAIL_DOMAIN || 'cbt-tka.id').trim();
 const admin = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
@@ -9,6 +10,12 @@ const admin = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVIC
 
 const emailOf = (username) => `${String(username).trim().toLowerCase()}@${DOMAIN}`;
 const USERNAME_RE = /^[a-z0-9._-]{3,30}$/i;
+
+function genPassword(n = 8) {
+  const cs = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let o = ''; for (let i = 0; i < n; i++) o += cs[randomInt(cs.length)];
+  return o;
+}
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -102,6 +109,28 @@ export default async function handler(req, res) {
       const { error } = await admin.auth.admin.updateUserById(target.id, { password: String(body.password) });
       if (error) throw new HttpError(400, error.message);
       return res.status(200).json({ ok: true });
+    }
+
+    // Buat kata sandi acak baru untuk banyak siswa sekaligus (untuk kartu peserta)
+    if (action === 'bulk_reset') {
+      const ids = Array.isArray(body.userIds) ? body.userIds.slice(0, 60) : [];
+      const { data: targets } = await admin.from('profiles').select('id, role, kelas, username').in('id', ids);
+      const queue = [...(targets || [])], results = [], failed = [];
+      const worker = async () => {
+        while (queue.length) {
+          const t = queue.shift();
+          try {
+            if (t.role !== 'siswa') throw new Error('Hanya akun siswa');
+            assertCanManage(me, t);
+            const pw = genPassword();
+            const { error } = await admin.auth.admin.updateUserById(t.id, { password: pw });
+            if (error) throw new Error(error.message);
+            results.push({ userId: t.id, username: t.username, password: pw });
+          } catch (e) { failed.push({ userId: t.id, username: t.username, error: e.message }); }
+        }
+      };
+      await Promise.all(Array.from({ length: 5 }, worker));
+      return res.status(200).json({ ok: true, results, failed });
     }
 
     if (action === 'update') {

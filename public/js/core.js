@@ -4,6 +4,7 @@
 import { CONFIG } from './config.js';
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 
+export const APP_VERSION = '4.1';
 export const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
@@ -109,7 +110,10 @@ export async function api(action, payload = {}) {
     body: JSON.stringify({ action, ...payload }),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `Permintaan gagal (${r.status})`);
+  if (!r.ok) {
+    const old = /tidak dikenal/i.test(j.error || '') ? ' — Folder api di GitHub/Vercel belum diperbarui. Unggah ulang api/admin-users.js dan vercel.json, tunggu deployment Ready, lalu muat ulang (Ctrl + F5).' : '';
+    throw new Error((j.error || `Permintaan gagal (${r.status})`) + old);
+  }
   return j;
 }
 
@@ -359,6 +363,7 @@ export function renderContent() {
 App.rerender = renderContent;
 
 export async function boot() {
+  checkVersion();
   await Promise.race([loadPublicBrand(), new Promise((r) => setTimeout(r, 1500))]);
   const { data: { session } } = await sb.auth.getSession();
   if (session) await enterApp(); else showLogin();
@@ -424,4 +429,27 @@ async function loadPublicBrand() {
     const { data } = await sb.rpc('get_public_settings');
     if (data) { S.settings.school_name = data.school_name; S.settings.logo_path = data.logo_path; applyBranding(); cacheBrand(); }
   } catch { /* belum ada fungsi: pakai nama bawaan */ }
+}
+
+// ---------- Pengaman: versi file & layar putih ----------
+const VIEWS = ['view-boot', 'view-login', 'view-app', 'view-exam-runner', 'view-lock'];
+export function showFatal(msg) {
+  if ($('fatal-banner')) return;
+  const d = document.createElement('div');
+  d.id = 'fatal-banner';
+  d.className = 'fixed top-0 inset-x-0 z-[300] bg-rose-700 text-white text-sm p-3 flex flex-wrap items-center justify-center gap-3 shadow-lg';
+  d.innerHTML = `<span class="font-semibold text-center">${esc(msg)}</span><button onclick="location.reload()" class="px-3 py-1 rounded-lg bg-white text-rose-700 text-xs font-bold">Muat ulang</button><button onclick="this.parentElement.remove()" class="px-2 text-white/80 text-lg leading-none" aria-label="Tutup">×</button>`;
+  document.body.appendChild(d);
+}
+export function checkVersion() {
+  const have = document.querySelector('meta[name="app-version"]')?.content || 'lama';
+  if (have !== APP_VERSION) showFatal(`File aplikasi tidak sinkron: index.html versi ${have}, skrip versi ${APP_VERSION}. Unggah ulang SELURUH folder public (terutama index.html) ke GitHub, tunggu Vercel selesai, lalu Ctrl + F5.`);
+}
+// Bila semua layar tersembunyi (layar putih), pulihkan tampilan terakhir yang aman
+export function recoverBlank() {
+  setTimeout(() => {
+    if (VIEWS.some((v) => $(v) && !$(v).classList.contains('hidden'))) return;
+    if (S.user) { show('view-app'); App.go?.(S.user.role === 'siswa' ? 'student_home' : 'dashboard'); } else show('view-login');
+    showFatal('Terjadi kesalahan tampilan dan sudah dipulihkan. Jika berulang, tekan Ctrl + F5 atau hubungi administrator.');
+  }, 400);
 }

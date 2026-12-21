@@ -83,7 +83,10 @@ App.beginExam = async (examId, token = '', fsDone = false) => {
     if (data.locked) { exitFs(); await reload('attempts'); return showLock(examId, data.reason, data.violations); }
     if (data.expired) { exitFs(); await reload('attempts'); App.rerender(); throw new Error('Waktu ujian telah habis. Jawaban Anda otomatis dikumpulkan.'); }
     await launch(examId, data);
-  } catch (e) { exitFs(); toast(e.message || String(e), 'error'); }
+  } catch (e) {
+    exitFs(); toast(e.message || String(e), 'error'); console.error(e);
+    if (!R) { hide('view-exam-runner'); hide('view-warn'); if (L.examId === null || $('view-lock').classList.contains('hidden')) show('view-app'); }
+  }
 };
 
 async function launch(examId, data) {
@@ -93,13 +96,15 @@ async function launch(examId, data) {
   if (!questions.length) throw new Error('Soal tidak dapat dimuat. Hubungi pengawas.');
   hideLock();
   R = { exam, questions, idx: 0, answers: data.answers || {}, doubts: data.doubts || {}, endAt: Date.now() + data.remaining * 1000, timer: null, hb: null, saveT: null, blurT: null, busy: false, locking: false, fsWas: !!document.fullscreenElement, lastSoft: 0, lastViol: 0, reporting: false };
-  hide('view-app'); show('view-exam-runner');
-  $('runner-title').textContent = exam.title; $('runner-subtitle').textContent = `${S.user.name} • Kelas ${S.user.kelas}`;
-  applyFs(); renderQ(); arm();
-  R.timer = setInterval(tick, 1000); tick();
-  R.hb = setInterval(() => sb.rpc('heartbeat', { p_exam: exam.id }).then(() => {}, () => {}), 20000);
-  sb.rpc('heartbeat', { p_exam: exam.id }).then(() => {}, () => {});
-  if (data.warn) showWarning(data.warn, data.warn_reason || 'Halaman ujian ditutup atau dimuat ulang');
+  try {
+    hide('view-app'); show('view-exam-runner');
+    $('runner-title').textContent = exam.title; $('runner-subtitle').textContent = `${S.user.name} • Kelas ${S.user.kelas}`;
+    applyFs(); renderQ(); arm();
+    R.timer = setInterval(tick, 1000); tick();
+    R.hb = setInterval(() => sb.rpc('heartbeat', { p_exam: exam.id }).then(() => {}, () => {}), 20000);
+    sb.rpc('heartbeat', { p_exam: exam.id }).then(() => {}, () => {});
+    if (data.warn) showWarning(data.warn, data.warn_reason || 'Halaman ujian ditutup atau dimuat ulang');
+  } catch (e) { stopRunner(); R = null; hide('view-exam-runner'); hide('view-warn'); show('view-app'); throw e; }
 }
 
 // ----- Penjaga pelanggaran -----
@@ -168,6 +173,7 @@ const WARN_TEXT = {
   2: 'Ini adalah peringatan kecurangan KEDUA dan TERAKHIR. Jika Anda melakukan satu pelanggaran lagi, ujian Anda akan TERKUNCI, waktu pengerjaan dihentikan, dan Anda hanya dapat melanjutkan setelah mendapat persetujuan dan token baru dari guru, atau diminta mengulang dari awal.',
 };
 function showWarning(n, reason) {
+  if (!$('view-warn')) { toast('Peringatan kecurangan: ' + (reason || 'pelanggaran aturan ujian') + '. Pelanggaran ke-3 mengunci ujian.', 'warning'); return; }
   const last = n === WARN_LIMIT;
   $('warn-title').textContent = n ? `PERINGATAN KECURANGAN ${n} DARI ${WARN_LIMIT}${last ? ' (TERAKHIR)' : ''}` : 'PERINGATAN KECURANGAN';
   $('warn-reason').textContent = reason || 'Pelanggaran aturan ujian';
@@ -224,7 +230,10 @@ App.submitResume = async (ev) => {
     if (data.expired) { exitFs(); await App.leaveLock(); return toast('Waktu ujian telah habis. Jawaban otomatis dikumpulkan.', 'warning'); }
     await launch(L.examId, data);
     toast('Ujian dilanjutkan. Jangan tinggalkan halaman ujian.', 'success');
-  } catch (e) { exitFs(); toast(e.message || String(e), 'error'); }
+  } catch (e) {
+    exitFs(); toast(e.message || String(e), 'error'); console.error(e);
+    if (!R) { hide('view-exam-runner'); show('view-lock'); }
+  }
 };
 App.onLogout = () => { hideLock(); if (R) { stopRunner(); R = null; } };
 App.onStudentReady = () => { // mis. halaman dimuat ulang saat ujian berjalan / terkunci

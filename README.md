@@ -112,3 +112,25 @@ Fitur baru:
 - **Edit soal & kunci**: tombol **Edit** pada kartu soal (teks, bobot, pilihan, kunci).
 - **Isian singkat**: beberapa jawaban benar dipisahkan tanda `|`, contoh `perangkat keras|hardware`.
 - **Pengaturan**: nama sekolah otomatis menjadi nama aplikasi (`CBT <Nama Sekolah>`) di login, header, judul tab; **logo sekolah** dapat diunggah (tampil di login, header, dan ikon tab).
+
+
+---
+# UPDATE v4 — Kartu peserta, ukuran tulisan, kotak centang PG Kompleks, peringatan 2x
+
+Cara memasang:
+1. **Supabase → SQL Editor**: jalankan `supabase/update_v4.sql` (prasyarat: v2 dan v3 sudah dijalankan).
+2. Timpa file proyek, **termasuk folder `api` dan file `vercel.json`** (berubah pada versi ini), lalu Commit + Push / unggah ke GitHub.
+3. Vercel men-deploy otomatis. Tekan Ctrl + F5.
+
+Fitur baru:
+- **Menu Kartu Peserta**: pilih ujian + siswa → kartu (8 per halaman A4) berisi judul ujian, identitas, username, dan kata sandi acak. Tombol: Cetak/Simpan PDF, Unduh file .html, Unduh daftar akun .csv. Mode "buat kata sandi baru" mengganti kata sandi lama siswa.
+- **Ukuran tulisan ujian**: tombol A− / A+ di header ujian siswa (85%–175%), tersimpan di perangkat siswa.
+- **PG Kompleks** tampil dengan kotak centang persegi; **PG** dengan tombol bulat.
+- **Mode ketat**: pelanggaran ke-1 dan ke-2 = peringatan kecurangan (narasi layar penuh); pelanggaran ke-3 = ujian terkunci, perlu persetujuan guru (token baru) atau ulang. Setelah guru menyetujui, hitungan peringatan dimulai dari awal.
+
+---
+# Versi 4.1 — pengaman pembaruan
+- Footer aplikasi menampilkan versi (`v4.1`). Bila file `index.html` dan skrip tidak sinkron, muncul banner merah berisi petunjuk.
+- Layar putih otomatis dipulihkan dan pesan kesalahan ditampilkan, bukan halaman kosong.
+- Pesan "Aksi tidak dikenal" berarti folder `api` di GitHub/Vercel masih versi lama: unggah ulang `api/admin-users.js` dan `vercel.json`.
+- Cek cepat SQL v4: `select column_name from information_schema.columns where table_name='exam_attempts' and column_name='warn_count';` harus menghasilkan 1 baris.

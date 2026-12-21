@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#1E2547">
+    <meta name="app-version" content="4.1">
     <title>CBT TKA — Computer-Based Test</title>
     <link rel="icon" id="favicon" href="data:,">
     <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -41,6 +42,15 @@
             table.resp td[colspan] { display: block; text-align: center !important; }
             table.resp td > div.flex-1 { min-width: 6rem; }
         }
+        /* Ukuran tulisan ujian diatur siswa */
+        #runner-scale #runner-q-text { font-size: calc(1.125rem * var(--qfs, 1)) !important; line-height: 1.6; }
+        #runner-scale #runner-q-input, #runner-scale #runner-q-input * { font-size: calc(1rem * var(--qfs, 1)) !important; }
+        #runner-scale #runner-q-input i { font-size: .8em !important; }
+        /* Cetak kartu peserta: hanya #print-root yang tampil */
+        #print-root { display: none; }
+        body.printing-cards > *:not(#print-root) { display: none !important; }
+        body.printing-cards #print-root { display: block !important; }
+        body.printing-cards { background: #fff; }
         /* Mode ujian: teks soal tidak bisa diseleksi/disalin */
         #view-exam-runner { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
         #view-exam-runner input, #view-exam-runner textarea { user-select: text; -webkit-user-select: text; }
@@ -178,7 +188,7 @@
             <main class="flex-1 flex flex-col min-w-0 bg-[#EEF2F7]">
                 <div id="search-mobile" class="md:hidden hidden px-4 pt-3 no-print"><input oninput="App.search(this.value)" type="search" placeholder="Cari siswa, ujian, atau ruangan..." class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:ring-2 focus:ring-[#3B5BDB] outline-none"></div>
                 <div id="main-content" class="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto"></div>
-                <footer class="px-6 py-4 text-center text-xs text-slate-500 border-t border-slate-200/80 no-print"><span class="brand-name">CBT TKA</span> • © 2026</footer>
+                <footer class="px-6 py-4 text-center text-xs text-slate-500 border-t border-slate-200/80 no-print"><span class="brand-name">CBT TKA</span> • © 2026 • <span class="opacity-70">v4.1</span></footer>
             </main>
         </div>
     </div>
@@ -194,7 +204,12 @@
                 </div>
             </div>
             <div class="flex items-center gap-3 shrink-0">
-                <span id="runner-save" class="hidden sm:inline text-[11px] text-indigo-200"></span>
+                <span id="runner-save" class="hidden md:inline text-[11px] text-indigo-200"></span>
+                <div class="flex items-center rounded-lg bg-white/10 border border-white/20 overflow-hidden" title="Ukuran tulisan soal">
+                    <button onclick="App.fontSize(-1)" aria-label="Perkecil tulisan" class="px-2.5 py-1.5 text-xs font-bold hover:bg-white/15">A<span class="text-[9px]">−</span></button>
+                    <button onclick="App.fontReset()" id="runner-fs" aria-label="Ukuran normal" class="px-1 text-[11px] font-mono min-w-[2.6rem] text-center hover:bg-white/10">100%</button>
+                    <button onclick="App.fontSize(1)" aria-label="Perbesar tulisan" class="px-2.5 py-1.5 text-base font-bold leading-none hover:bg-white/15">A<span class="text-[10px]">+</span></button>
+                </div>
                 <div class="px-3.5 py-1.5 rounded-lg bg-white/10 border border-white/20 font-mono font-bold text-sm sm:text-base flex items-center gap-2">
                     <i class="fa-regular fa-clock text-amber-300"></i><span id="runner-timer">00:00</span>
                 </div>
@@ -202,7 +217,7 @@
         </header>
         <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
             <div class="lg:col-span-8 xl:col-span-9">
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm">
+                <div id="runner-scale" class="bg-white rounded-2xl border border-slate-200 shadow-sm">
                     <div class="px-4 sm:px-6 py-3 sm:py-4 bg-slate-50 border-b border-slate-200 rounded-t-2xl flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
                             <span id="runner-q-num" class="px-3 py-1 rounded-lg bg-[#3B5BDB] text-white text-xs font-bold"></span>
@@ -238,6 +253,24 @@
             </aside>
         </main>
     </div>
+
+    <!-- ===================== PERINGATAN KECURANGAN ===================== -->
+    <div id="view-warn" class="hidden fixed inset-0 z-[160] bg-slate-900/85 backdrop-blur-sm items-center justify-center p-4 overflow-y-auto">
+        <div class="w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden my-auto">
+            <div class="bg-amber-500 text-white p-5 text-center">
+                <div class="w-14 h-14 mx-auto rounded-full bg-white/25 flex items-center justify-center text-2xl mb-2"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                <h2 id="warn-title" class="text-lg sm:text-xl font-extrabold leading-tight">PERINGATAN KECURANGAN</h2>
+                <div id="warn-dots" class="flex justify-center gap-2 mt-3"></div>
+            </div>
+            <div class="p-5 sm:p-6 space-y-4">
+                <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900"><b>Terdeteksi:</b> <span id="warn-reason"></span></div>
+                <p id="warn-text" class="text-sm text-slate-700 leading-relaxed"></p>
+                <button onclick="App.ackWarning()" class="w-full py-3 rounded-xl bg-[#3B5BDB] hover:bg-[#364FC7] text-white text-sm font-bold">Saya mengerti, kembali ke ujian</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="print-root"></div>
 
     <!-- ===================== LAYAR UJIAN TERKUNCI ===================== -->
     <div id="view-lock" class="hidden fixed inset-0 z-[150] bg-[#181E3A] items-start sm:items-center justify-center p-4 overflow-y-auto">
