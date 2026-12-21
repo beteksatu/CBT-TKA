@@ -2,6 +2,7 @@ import { boot } from './core.js';
 import './staff.js';
 import './staff2.js';
 import './soal-import.js';
+import './kartu.js';
 import './student.js';
 
 boot().catch((e) => {

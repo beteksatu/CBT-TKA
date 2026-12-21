@@ -25,7 +25,7 @@ P.student_home = () => {
     <p class="text-xs text-slate-500">Ujian aktif dari guru kelas Anda. Tombol mulai aktif saat jadwal ujian tiba.</p></div>
     <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs sm:text-sm text-amber-900 leading-relaxed">
       <b><i class="fa-solid fa-triangle-exclamation mr-1"></i>Aturan ujian:</b> selama mengerjakan, <b>jangan</b> berpindah tab/aplikasi, membuka menu lain, keluar layar penuh, atau memuat ulang halaman.
-      Pada ujian bermode ketat, pelanggaran akan <b>mengunci ujian</b> dan Anda hanya dapat melanjutkan dengan <b>token baru dari guru</b> atau <b>mengulang</b> atas keputusan guru.</div>
+      Pada ujian bermode ketat: pelanggaran pertama dan kedua mendapat <b>peringatan kecurangan</b>; pelanggaran <b>ketiga mengunci ujian</b> dan Anda hanya dapat melanjutkan dengan <b>token baru dari guru</b> atau <b>mengulang</b> atas keputusan guru.</div>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${list.map((e) => {
       const st = examState(e), a = myAttempt(e.id);
       let btn;
@@ -63,7 +63,7 @@ App.askToken = (examId) => {
   const e = S.exams.find((x) => x.id === examId);
   openModal('Masukkan Token Ujian', `<form onsubmit="App.submitToken(event,'${examId}')" class="space-y-4">
     <p class="text-sm text-slate-600"><b>${esc(e.title)}</b><br>Durasi ${e.duration} menit. Minta token kepada pengawas/guru.</p>
-    ${e.lock_on_violation !== false ? '<p class="text-xs p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">Ujian ini <b>mode ketat</b>: ujian akan dibuka dalam layar penuh. Berpindah tab/aplikasi atau memuat ulang halaman akan mengunci ujian.</p>' : ''}
+    ${e.lock_on_violation !== false ? '<p class="text-xs p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">Ujian ini <b>mode ketat</b>: ujian akan dibuka dalam layar penuh. Berpindah tab/aplikasi atau memuat ulang halaman = pelanggaran. Dua pelanggaran pertama diberi peringatan, pelanggaran ketiga mengunci ujian.</p>' : ''}
     <input id="f-token" required autocomplete="off" placeholder="TOKEN" class="${INP} text-center font-mono text-lg tracking-widest uppercase">
     <div class="flex justify-end"><button class="${BTN} !py-2.5">Mulai Ujian</button></div></form>`);
   setTimeout(() => $('f-token')?.focus(), 50);
@@ -92,13 +92,14 @@ async function launch(examId, data) {
   const questions = data.question_ids.map((id) => qrows.find((q) => q.id === id)).filter(Boolean);
   if (!questions.length) throw new Error('Soal tidak dapat dimuat. Hubungi pengawas.');
   hideLock();
-  R = { exam, questions, idx: 0, answers: data.answers || {}, doubts: data.doubts || {}, endAt: Date.now() + data.remaining * 1000, timer: null, hb: null, saveT: null, blurT: null, busy: false, locking: false, fsWas: !!document.fullscreenElement, lastSoft: 0 };
+  R = { exam, questions, idx: 0, answers: data.answers || {}, doubts: data.doubts || {}, endAt: Date.now() + data.remaining * 1000, timer: null, hb: null, saveT: null, blurT: null, busy: false, locking: false, fsWas: !!document.fullscreenElement, lastSoft: 0, lastViol: 0, reporting: false };
   hide('view-app'); show('view-exam-runner');
   $('runner-title').textContent = exam.title; $('runner-subtitle').textContent = `${S.user.name} • Kelas ${S.user.kelas}`;
-  renderQ(); arm();
+  applyFs(); renderQ(); arm();
   R.timer = setInterval(tick, 1000); tick();
   R.hb = setInterval(() => sb.rpc('heartbeat', { p_exam: exam.id }).then(() => {}, () => {}), 20000);
   sb.rpc('heartbeat', { p_exam: exam.id }).then(() => {}, () => {});
+  if (data.warn) showWarning(data.warn, data.warn_reason || 'Halaman ujian ditutup atau dimuat ulang');
 }
 
 // ----- Penjaga pelanggaran -----
@@ -134,35 +135,66 @@ function disarm() {
 function stopRunner() {
   if (!R) return;
   clearInterval(R.timer); clearInterval(R.hb); clearTimeout(R.saveT); clearTimeout(R.blurT);
-  disarm(); exitFs();
+  disarm(); exitFs(); hide('view-warn');
 }
 
+const WARN_LIMIT = 2; // peringatan sebelum terkunci (pelanggaran ke-3 mengunci)
 async function violate(reason) {
-  if (!R || R.busy || R.locking) return;
+  if (!R || R.busy || R.locking || R.reporting) return;
+  if (Date.now() - R.lastViol < 3000) return; // satu aksi bisa memicu beberapa event sekaligus
+  R.lastViol = Date.now();
   const exam = R.exam;
   if (exam.lock_on_violation === false) { // mode longgar: hanya dicatat
-    if (Date.now() - R.lastSoft < 5000) return; R.lastSoft = Date.now();
     toast(`Peringatan: ${reason}. Pelanggaran dicatat.`, 'warning');
     sb.rpc('report_violation', { p_exam: exam.id, p_session: SID, p_reason: reason, p_answers: null, p_doubts: null }).then(() => {}, () => {});
     return;
   }
-  R.locking = true;
-  const answers = R.answers, doubts = R.doubts;
-  stopRunner(); R = null;
-  hide('view-exam-runner');
-  showLock(exam.id, reason, null);
-  for (let i = 0; i < 30; i++) { // laporkan ke server (ulangi bila jaringan putus)
-    const { data, error } = await sb.rpc('report_violation', { p_exam: exam.id, p_session: SID, p_reason: reason, p_answers: answers, p_doubts: doubts });
-    if (!error) { if (data?.violations) $('lock-count').textContent = data.violations; return; }
-    await sleep(3000);
+  R.reporting = true;
+  let data = null;
+  for (let i = 0; i < 3 && !data; i++) {
+    const r = await sb.rpc('report_violation', { p_exam: exam.id, p_session: SID, p_reason: reason, p_answers: R?.answers ?? null, p_doubts: R?.doubts ?? null });
+    if (!R) return;
+    if (!r.error) data = r.data; else await sleep(1000);
   }
+  R.reporting = false; R.lastViol = Date.now();
+  if (data?.locked) {
+    R.locking = true; stopRunner(); R = null; hide('view-exam-runner');
+    return showLock(exam.id, data.reason || `Pelanggaran ke-3: ${reason}`, data.violations);
+  }
+  showWarning(data?.warn ?? null, reason);
 }
+const WARN_TEXT = {
+  1: 'Anda terdeteksi melakukan tindakan yang TIDAK DIPERBOLEHKAN selama ujian. Ini adalah peringatan kecurangan PERTAMA. Dilarang berpindah tab atau aplikasi, membuka menu lain, keluar dari layar penuh, atau memuat ulang halaman. Jika Anda melanggar lagi, Anda akan menerima peringatan kedua yang terakhir.',
+  2: 'Ini adalah peringatan kecurangan KEDUA dan TERAKHIR. Jika Anda melakukan satu pelanggaran lagi, ujian Anda akan TERKUNCI, waktu pengerjaan dihentikan, dan Anda hanya dapat melanjutkan setelah mendapat persetujuan dan token baru dari guru, atau diminta mengulang dari awal.',
+};
+function showWarning(n, reason) {
+  const last = n === WARN_LIMIT;
+  $('warn-title').textContent = n ? `PERINGATAN KECURANGAN ${n} DARI ${WARN_LIMIT}${last ? ' (TERAKHIR)' : ''}` : 'PERINGATAN KECURANGAN';
+  $('warn-reason').textContent = reason || 'Pelanggaran aturan ujian';
+  $('warn-text').textContent = (WARN_TEXT[n] || WARN_TEXT[1]) + ' Pelanggaran ini dicatat dan dapat dilihat oleh guru.';
+  $('warn-dots').innerHTML = [1, 2, 3].map((i) => `<span class="w-9 h-2.5 rounded-full ${i <= (n || 0) ? (i === 3 ? 'bg-rose-600' : 'bg-white') : 'bg-white/30'}"></span>`).join('')
+    + `<span class="text-[11px] font-semibold text-white/90 ml-1 self-center">Ke-3 = ujian terkunci</span>`;
+  show('view-warn');
+}
+App.ackWarning = () => { hide('view-warn'); if (R) R.lastViol = Date.now(); tryFullscreen(); };
+
+// ----- Ukuran tulisan (diatur siswa) -----
+const FS_STEPS = [0.85, 1, 1.15, 1.3, 1.5, 1.75];
+let fsIdx = (() => { try { const i = FS_STEPS.indexOf(Number(localStorage.getItem('cbt_fs'))); return i >= 0 ? i : 1; } catch { return 1; } })();
+function applyFs() {
+  const v = FS_STEPS[fsIdx], el = $('runner-scale');
+  if (el) el.style.setProperty('--qfs', v);
+  const b = $('runner-fs'); if (b) b.textContent = `${Math.round(v * 100)}%`;
+  try { localStorage.setItem('cbt_fs', String(v)); } catch { /* abaikan */ }
+}
+App.fontSize = (d) => { fsIdx = Math.min(FS_STEPS.length - 1, Math.max(0, fsIdx + d)); applyFs(); };
+App.fontReset = () => { fsIdx = 1; applyFs(); };
 
 // ----- Layar terkunci -----
 function showLock(examId, reason, violations) {
   clearInterval(L.poll);
   L = { examId, poll: null };
-  hide('view-app'); hide('view-exam-runner'); show('view-lock');
+  hide('view-app'); hide('view-exam-runner'); hide('view-warn'); show('view-lock');
   $('lock-reason').textContent = reason || 'Pelanggaran terdeteksi'; $('lock-count').textContent = violations ?? 1;
   $('lock-form').classList.remove('hidden'); $('lock-home').classList.add('hidden'); $('lock-msg').textContent = ''; $('lock-token').value = '';
   L.poll = setInterval(pollLock, 4000);
@@ -257,11 +289,18 @@ function renderQ() {
   $('runner-q-img').innerHTML = q.image_path ? `<img src="${esc(imgUrl(q.image_path))}" alt="Gambar soal" onclick="App.zoomImg(this.src)" class="max-w-full max-h-[50vh] mx-auto rounded-xl border border-slate-200 cursor-zoom-in object-contain bg-slate-50">` : '';
   $('runner-doubt').checked = !!R.doubts[q.id];
   const box = $('runner-q-input'); let h = '';
-  const optBtn = (active, key, label, onclick, multi) => `<button onclick="${onclick}" class="w-full text-left p-3.5 sm:p-4 rounded-xl border-2 transition flex items-center gap-3 ${active ? 'border-[#3B5BDB] bg-indigo-50 font-semibold text-[#1E2547]' : 'border-slate-200 hover:border-indigo-300 bg-white'}">
-      <span class="w-7 h-7 shrink-0 ${multi ? 'rounded-md' : 'rounded-lg'} flex items-center justify-center text-xs font-bold ${active ? 'bg-[#3B5BDB] text-white' : 'bg-slate-100 text-slate-600'}">${multi && active ? '<i class="fa-solid fa-check"></i>' : esc(key[0])}</span><span class="min-w-0 break-words">${esc(label)}</span></button>`;
-  if (q.type === 'PG') h = q.options.map((o, i) => optBtn(v === LET[i], LET[i], o, `App.setAns('${q.id}','${LET[i]}')`)).join('');
-  else if (q.type === 'BS') h = ['Benar', 'Salah'].map((o) => optBtn(v === o, o, o, `App.setAns('${q.id}','${o}')`)).join('');
-  else if (q.type === 'PGK') { const sel = v ? v.split(',') : []; h = `<p class="text-xs text-slate-500 mb-2">Pilih satu atau lebih jawaban yang benar:</p>` + q.options.map((o, i) => optBtn(sel.includes(LET[i]), LET[i], `${LET[i]}. ${o}`, `App.togglePGK('${q.id}','${LET[i]}')`, true)).join(''); }
+  const optBase = (active) => `w-full text-left p-3.5 sm:p-4 rounded-xl border-2 transition flex items-center gap-3 ${active ? 'border-[#3B5BDB] bg-indigo-50 text-[#1E2547]' : 'border-slate-200 hover:border-indigo-300 bg-white'}`;
+  // Pilihan ganda & benar-salah: tombol bulat (pilih satu)
+  const radioBtn = (active, letter, label, onclick) => `<button role="radio" aria-checked="${active}" onclick="${onclick}" class="${optBase(active)}">
+      <span class="w-6 h-6 shrink-0 rounded-full border-2 flex items-center justify-center ${active ? 'border-[#3B5BDB] bg-white' : 'border-slate-400 bg-white'}">${active ? '<span class="w-3 h-3 rounded-full bg-[#3B5BDB]"></span>' : ''}</span>
+      ${letter ? `<span class="font-bold text-slate-500 shrink-0">${letter}.</span>` : ''}<span class="min-w-0 break-words ${active ? 'font-semibold' : ''}">${esc(label)}</span></button>`;
+  // Pilihan ganda kompleks: kotak centang (pilih lebih dari satu)
+  const checkBtn = (active, letter, label, onclick) => `<button role="checkbox" aria-checked="${active}" onclick="${onclick}" class="${optBase(active)}">
+      <span class="w-6 h-6 shrink-0 rounded-md border-2 flex items-center justify-center ${active ? 'bg-[#3B5BDB] border-[#3B5BDB] text-white' : 'bg-white border-slate-400'}">${active ? '<i class="fa-solid fa-check"></i>' : ''}</span>
+      <span class="font-bold text-slate-500 shrink-0">${letter}.</span><span class="min-w-0 break-words ${active ? 'font-semibold' : ''}">${esc(label)}</span></button>`;
+  if (q.type === 'PG') h = q.options.map((o, i) => radioBtn(v === LET[i], LET[i], o, `App.setAns('${q.id}','${LET[i]}')`)).join('');
+  else if (q.type === 'BS') h = ['Benar', 'Salah'].map((o) => radioBtn(v === o, '', o, `App.setAns('${q.id}','${o}')`)).join('');
+  else if (q.type === 'PGK') { const sel = v ? v.split(',') : []; h = `<p class="text-xs font-semibold text-indigo-700 mb-2"><i class="fa-regular fa-square-check mr-1.5"></i>Centang SEMUA jawaban yang benar (boleh lebih dari satu):</p>` + q.options.map((o, i) => checkBtn(sel.includes(LET[i]), LET[i], o, `App.togglePGK('${q.id}','${LET[i]}')`)).join(''); }
   else if (q.type === 'MJ') { const cur = v || {}; h = `<p class="text-xs text-slate-500 mb-2">Pilih pasangan yang tepat:</p>` + q.options.left.map((l) => `
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200"><span class="font-semibold text-sm text-slate-800">${esc(l)}</span>
       <select onchange="App.setMJ('${q.id}',${esc(JSON.stringify(l))},this.value)" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"><option value="">-- Pilih Pasangan --</option>

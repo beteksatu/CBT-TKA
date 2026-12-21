@@ -330,12 +330,12 @@ function menuItems() {
   if (r === 'admin') return [
     ['dashboard', 'Dashboard', 'fa-chart-pie'], ['siswa', 'Siswa', 'fa-user-graduate'], ['guru', 'Guru', 'fa-chalkboard-user'],
     ['ruang', 'Ruang', 'fa-door-open'], ['mapel', 'Mata Pelajaran', 'fa-book'], ['bank_soal', 'Bank Soal', 'fa-database'],
-    ['ujian', 'Ujian', 'fa-file-signature'], ['monitoring', 'Monitoring Live', 'fa-tower-broadcast'],
+    ['ujian', 'Ujian', 'fa-file-signature'], ['kartu', 'Kartu Peserta', 'fa-id-card'], ['monitoring', 'Monitoring Live', 'fa-tower-broadcast'],
     ['hasil', 'Hasil & Laporan', 'fa-chart-column'], ['pengaturan', 'Pengaturan', 'fa-gear']];
   if (r === 'guru') return [
     ['dashboard', 'Dashboard', 'fa-chart-pie'], ['siswa', `Siswa Kelas ${S.user.kelas}`, 'fa-user-graduate'], ['ruang', 'Ruang Ujian', 'fa-door-open'],
     ['mapel', 'Mata Pelajaran', 'fa-book'], ['bank_soal', 'Bank Soal', 'fa-database'], ['ujian', 'Ujian', 'fa-file-signature'],
-    ['monitoring', 'Monitoring Live', 'fa-tower-broadcast'], ['hasil', 'Hasil & Nilai', 'fa-square-poll-vertical']];
+    ['kartu', 'Kartu Peserta', 'fa-id-card'], ['monitoring', 'Monitoring Live', 'fa-tower-broadcast'], ['hasil', 'Hasil & Nilai', 'fa-square-poll-vertical']];
   return [['student_home', 'Beranda Ujian', 'fa-laptop-file'], ['student_history', 'Riwayat Hasil', 'fa-clock-rotate-left']];
 }
 function buildSidebar() {

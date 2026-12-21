@@ -1,0 +1,16 @@
+{
+  "name": "cbt-tka",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sistem CBT TKA — Supabase + Vercel",
+  "scripts": {
+    "build": "node scripts/build-config.mjs",
+    "dev": "node --env-file=.env scripts/build-config.mjs && vercel dev",
+    "seed:admin": "node --env-file=.env scripts/seed-admin.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.4"
+  },
+  "engines": { "node": ">=20" }
+}
